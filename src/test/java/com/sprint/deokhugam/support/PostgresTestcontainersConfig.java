@@ -13,7 +13,8 @@ public class PostgresTestcontainersConfig {
       new PostgreSQLContainer("postgres:15-alpine")
           .withDatabaseName("deokhugam_test")
           .withUsername("deokhugam")
-          .withPassword("test-password");
+          .withPassword("test-password")
+          .withCommand("postgres", "-c", "max_connections=200");
 
   static {
     POSTGRES.start();
