@@ -15,6 +15,7 @@ import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.comment.application.provided.CommentUseCase;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.lock.LockTemplate;
+import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
 import com.sprint.deokhugam.review.application.required.ReviewLikeRepositoryPort;
 import com.sprint.deokhugam.review.application.required.ReviewRepositoryPort;
 import com.sprint.deokhugam.review.domain.Review;
@@ -41,6 +42,7 @@ class ReviewApplicationServiceHardDeleteTest {
   @Mock CommentUseCase commentUseCase;
   @Mock BookReviewStatsCommand bookReviewStatsCommand;
   @Mock BookFinder bookFinder;
+  @Mock DomainEventPublisher eventPublisher;
   @Spy LockTemplate lockTemplate = LockTestSupport.pessimistic();
   @InjectMocks ReviewApplicationService service;
 

@@ -30,6 +30,7 @@ import com.sprint.deokhugam.book.domain.IsbnExtractor;
 import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.exception.GlobalExceptionHandler;
+import com.sprint.deokhugam.support.RecordingDomainEventPublisher;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -48,21 +49,19 @@ class BookControllerTest {
   private final FakeOcrTextPort ocrTextPort = new FakeOcrTextPort();
   private final FakeThumbnailStoragePort thumbnailStoragePort = new FakeThumbnailStoragePort();
   private final FakeReviewCommand reviewCommand = new FakeReviewCommand();
+  // 이벤트는 받는 사람 없이 버린다. 파일 뒷정리는 ThumbnailCleanupListenerTest에서 본다
+  private final RecordingDomainEventPublisher publisher = new RecordingDomainEventPublisher();
 
   private final MockMvc mockMvc =
       MockMvcBuilders.standaloneSetup(
               new BookController(
-                  // 이벤트는 받는 사람 없이 버린다. 파일 뒷정리는 ThumbnailCleanupListenerTest에서 본다
                   new BookWriterApplicationService(
                       thumbnailStoragePort,
-                      new BookCreator(bookRepositoryPort),
-                      new BookUpdater(bookRepositoryPort, event -> {}),
+                      new BookCreator(bookRepositoryPort, publisher),
+                      new BookUpdater(bookRepositoryPort, publisher),
                       mock(CacheInvalidation.class)),
                   new BookRemoveService(
-                      bookRepositoryPort,
-                      event -> {},
-                      reviewCommand,
-                      mock(CacheInvalidation.class)),
+                      bookRepositoryPort, publisher, reviewCommand, mock(CacheInvalidation.class)),
                   new BookQueryService(
                       bookRepositoryPort,
                       new FakeBookSearchPort(bookRepositoryPort),

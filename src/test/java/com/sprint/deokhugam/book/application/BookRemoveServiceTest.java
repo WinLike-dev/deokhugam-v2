@@ -8,14 +8,14 @@ import com.sprint.deokhugam.book.FakeBookRepositoryPort;
 import com.sprint.deokhugam.book.FakeReviewCommand;
 import com.sprint.deokhugam.book.FakeThumbnailStoragePort;
 import com.sprint.deokhugam.book.domain.Book;
-import com.sprint.deokhugam.book.domain.BookDeletedEvent;
+import com.sprint.deokhugam.book.domain.BookEvent;
 import com.sprint.deokhugam.book.domain.Isbn;
+import com.sprint.deokhugam.book.domain.ThumbnailDeleteEvent;
 import com.sprint.deokhugam.book.domain.exception.BookErrorCode;
 import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.common.exception.BusinessException;
-import com.sprint.deokhugam.dashboard.book.domain.BookDeletingEvent;
+import com.sprint.deokhugam.support.RecordingDomainEventPublisher;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -25,11 +25,12 @@ class BookRemoveServiceTest {
 
   private final FakeBookRepositoryPort bookRepositoryPort = new FakeBookRepositoryPort();
   // 스프링 대신 발행된 이벤트를 리스트에 모은다. 파일 뒷정리는 ThumbnailCleanupListenerTest에서 본다
-  private final List<Object> events = new ArrayList<>();
+  private final RecordingDomainEventPublisher publisher = new RecordingDomainEventPublisher();
+  private final List<Object> events = publisher.payloads();
   private final FakeReviewCommand reviewCommand = new FakeReviewCommand();
   private final BookRemoveService service =
       new BookRemoveService(
-          bookRepositoryPort, events::add, reviewCommand, mock(CacheInvalidation.class));
+          bookRepositoryPort, publisher, reviewCommand, mock(CacheInvalidation.class));
 
   private static final String OLD_URL = FakeThumbnailStoragePort.BASE_URL + "books/old.png";
 
@@ -61,7 +62,7 @@ class BookRemoveServiceTest {
     assertThat(saved.isDeleted()).isTrue();
     assertThat(bookRepositoryPort.findActiveById(saved.getId())).isEmpty();
     assertThat(bookRepositoryPort.findById(saved.getId())).contains(saved);
-    assertThat(events).containsExactly(BookDeletingEvent.of(saved.getId()));
+    assertThat(events).containsExactly(BookEvent.softDeleted(saved.getId()));
     assertThat(reviewCommand.cleanedBooks()).isEmpty();
   }
 
@@ -101,7 +102,7 @@ class BookRemoveServiceTest {
     assertThat(bookRepositoryPort.findById(saved.getId())).isEmpty();
     assertThat(events)
         .containsExactly(
-            BookDeletingEvent.of(saved.getId()), new BookDeletedEvent("books/old.png"));
+            BookEvent.hardDeleted(saved.getId()), new ThumbnailDeleteEvent("books/old.png"));
   }
 
   // (2-2)
@@ -118,14 +119,13 @@ class BookRemoveServiceTest {
 
   // (2-3)
   @Test
-  @DisplayName("썸네일이 없던 도서를 물리 삭제하면 키가 null인 이벤트를 낸다")
+  @DisplayName("썸네일이 없던 도서를 물리 삭제하면 삭제 이벤트만 내고 파일 이벤트는 내지 않는다")
   void hardDeleteWithoutThumbnail() {
     Book saved = savedBook();
 
     service.hardDelete(saved.getId());
 
-    assertThat(events)
-        .containsExactly(BookDeletingEvent.of(saved.getId()), new BookDeletedEvent(null));
+    assertThat(events).containsExactly(BookEvent.hardDeleted(saved.getId()));
   }
 
   // (2-4)

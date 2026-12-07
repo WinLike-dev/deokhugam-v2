@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.common.cache.CacheTransactions;
+import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewDto;
@@ -32,7 +33,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 
 @ExtendWith(MockitoExtension.class)
@@ -47,7 +47,7 @@ public class PopularReviewApplicationServiceTest {
   @Mock private PopularReviewSearchPort searchPort;
   @Mock private PopularReviewPersistencePort persistencePort;
   // 알림 기능이 추가됨
-  @Mock private ApplicationEventPublisher eventPublisher;
+  @Mock private DomainEventPublisher eventPublisher;
 
   @Mock private CacheInvalidation cacheInvalidation;
   private PopularReviewApplicationService popularReviewApplicationService;

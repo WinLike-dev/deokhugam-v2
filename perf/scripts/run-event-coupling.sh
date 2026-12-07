@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # 로컬 시드 DB에서 실행한다. ./perf/scripts/run-event-coupling.sh <label>
-# 대상 상태를 원복한 뒤 쓰기 이벤트 결합(coupling) → Lost Update → 좋아요 취소 검증을 차례로 실행한다.
-# RESET_ONLY=true면 원복만 하고 끝낸다. WAIT_ASYNC_SEC는 비동기 소비 완료를 기다리는 시간(초)이다.
+# 각 시나리오 전 상태를 원복하고 좋아요 취소 → Lost Update → 쓰기 이벤트 결합 순으로 실행한다.
+# RESET_ONLY=true면 원복만 한다. WAIT_ASYNC_SEC는 비동기 소비 완료의 최대 대기 시간(초)이다.
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 if [[ -f .env ]]; then
@@ -18,6 +18,18 @@ TARGETS="${EVENT_TARGETS:-perf/results/event-coupling-targets.json}"
 OUT_DIR="${OUT_DIR:-perf/results}"
 WAIT_ASYNC_SEC="${WAIT_ASYNC_SEC:-0}"
 POSTGRES_CONTAINER="${POSTGRES_CONTAINER:-$(docker compose -f compose.yaml ps -q postgres)}"
+if [[ ! "$WAIT_ASYNC_SEC" =~ ^[0-9]+$ ]]; then
+  echo "[run] WAIT_ASYNC_SEC는 0 이상의 정수여야 합니다" >&2
+  exit 1
+fi
+WAIT_ASYNC_SEC=$((10#$WAIT_ASYNC_SEC))
+if (( WAIT_ASYNC_SEC > 0 )); then
+  KAFKA_CONTAINER="${KAFKA_CONTAINER:-$(docker compose -f compose.yaml -f compose.v2.yaml ps -q kafka)}"
+  if [[ -z "$KAFKA_CONTAINER" ]]; then
+    echo "[run] 소비 완료를 확인할 로컬 Kafka 컨테이너가 필요합니다" >&2
+    exit 1
+  fi
+fi
 out="$OUT_DIR/eda-$LABEL"
 
 if [[ ! -f "$TARGETS" ]]; then
@@ -109,12 +121,38 @@ run_mode() {
 }
 
 wait_async() {
-  if [[ "$WAIT_ASYNC_SEC" =~ ^[0-9]+$ ]] && (( WAIT_ASYNC_SEC > 0 )); then
-    echo "[wait] 비동기 소비 대기 ${WAIT_ASYNC_SEC}s"
-    sleep "$WAIT_ASYNC_SEC"
+  if (( WAIT_ASYNC_SEC == 0 )); then
+    return
   fi
+
+  local deadline=$((SECONDS + WAIT_ASYNC_SEC))
+  local drained lag
+  echo "[wait] 아웃박스와 Kafka 소비 완료 대기 (최대 ${WAIT_ASYNC_SEC}s)"
+  while :; do
+    if ! drained=$(psql_run -c "select not exists (select 1 from outbox_events where status = 'PENDING')"); then
+      return 1
+    fi
+    if [[ "$drained" == t ]] && lag=$(docker exec "$KAFKA_CONTAINER" \
+        /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:29092 --timeout 3000 \
+        --describe --group deokhugam-user-activity --group deokhugam-notification 2>/dev/null) &&
+        awk '
+          $1 == "deokhugam-user-activity" || $1 == "deokhugam-notification" {
+            seen[$1] = 1
+            if ($6 != "0" && !($5 == "0" && $6 == "-")) pending = 1
+          }
+          END { exit pending || !seen["deokhugam-user-activity"] || !seen["deokhugam-notification"] }
+        ' <<< "$lag"; then
+      return
+    fi
+    if (( SECONDS >= deadline )); then
+      echo "[run] 제한 시간 안에 비동기 소비가 끝나지 않았습니다" >&2
+      return 1
+    fi
+    sleep 1
+  done
 }
 
+wait_async
 reset_state
 if [[ "${RESET_ONLY:-false}" == "true" ]]; then
   echo "[reset] author=$author_id reviews=($review_ids)"
@@ -135,12 +173,30 @@ python3 perf/scripts/sample-prometheus.py "$out.metrics" 0.25 &
 sampler=$!
 sleep 1
 
-run_mode coupling
+run_mode unlike_check
 wait_async
-sleep 2
-reset_state
 sleep 1
 
+# 좋아요 취소 뒤 남은 활성 좋아요와 author/actor allTime 지표 변화로 미차감 여부를 확인한다
+psql_run > "$out.unlike_check.consistency" << 'SQL'
+select 'like_active_after_toggle',
+       (select count(*) from review_likes
+         where review_id = :'review_id'::uuid and user_id = :'actor_id'::uuid and liked = true);
+select 'author_alltime_review_like_delta',
+       ((u.ranking_stats::jsonb #>> '{current,allTime,metrics,reviewLikeCount}')::bigint
+        - (s.ranking_stats::jsonb #>> '{current,allTime,metrics,reviewLikeCount}')::bigint)
+from users u join perf_backup_eda.users s on s.id = u.id
+where u.id = :'author_id'::uuid;
+select 'actor_alltime_participated_like_delta',
+       ((u.ranking_stats::jsonb #>> '{current,allTime,metrics,participatedLikeCount}')::bigint
+        - (s.ranking_stats::jsonb #>> '{current,allTime,metrics,participatedLikeCount}')::bigint)
+from users u join perf_backup_eda.users s on s.id = u.id
+where u.id = :'actor_id'::uuid;
+SQL
+cat "$out.unlike_check.consistency"
+
+reset_state
+sleep 1
 run_mode lost_update
 wait_async
 sleep 1
@@ -184,36 +240,17 @@ select 'notifications_created',
 SQL
 cat "$out.lost_update.consistency"
 
-sleep 1
 reset_state
 sleep 1
 
-run_mode unlike_check
-wait_async
-sleep 1
-
-# 좋아요 취소 뒤 남은 활성 좋아요와 author/actor allTime 지표 변화로 미차감 여부를 확인한다
-psql_run > "$out.unlike_check.consistency" << 'SQL'
-select 'like_active_after_toggle',
-       (select count(*) from review_likes
-         where review_id = :'review_id'::uuid and user_id = :'actor_id'::uuid and liked = true);
-select 'author_alltime_review_like_delta',
-       ((u.ranking_stats::jsonb #>> '{current,allTime,metrics,reviewLikeCount}')::bigint
-        - (s.ranking_stats::jsonb #>> '{current,allTime,metrics,reviewLikeCount}')::bigint)
-from users u join perf_backup_eda.users s on s.id = u.id
-where u.id = :'author_id'::uuid;
-select 'actor_alltime_participated_like_delta',
-       ((u.ranking_stats::jsonb #>> '{current,allTime,metrics,participatedLikeCount}')::bigint
-        - (s.ranking_stats::jsonb #>> '{current,allTime,metrics,participatedLikeCount}')::bigint)
-from users u join perf_backup_eda.users s on s.id = u.id
-where u.id = :'actor_id'::uuid;
-SQL
-cat "$out.unlike_check.consistency"
+run_mode coupling
+drain_status=0
+wait_async || drain_status=$?
 
 pgstat > "$out.pg-after"
 
 python3 - "$out" << 'PY' | tee "$out.summary.txt"
-import json, sys
+import json, os, sys
 
 base = sys.argv[1]
 for mode in ("coupling", "lost_update", "unlike_check"):
@@ -242,3 +279,4 @@ for label, path in (
         print(f"[{label} consistency]")
         print(open(path).read().rstrip())
 PY
+exit "$drain_status"

@@ -10,13 +10,14 @@ import com.sprint.deokhugam.book.application.dto.BookCreateRequest;
 import com.sprint.deokhugam.book.application.dto.BookDto;
 import com.sprint.deokhugam.book.application.dto.BookUpdateRequest;
 import com.sprint.deokhugam.book.domain.Book;
+import com.sprint.deokhugam.book.domain.BookEvent;
 import com.sprint.deokhugam.book.domain.Isbn;
-import com.sprint.deokhugam.book.domain.ThumbnailChangedEvent;
+import com.sprint.deokhugam.book.domain.ThumbnailDeleteEvent;
 import com.sprint.deokhugam.book.domain.exception.BookErrorCode;
 import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.common.exception.BusinessException;
+import com.sprint.deokhugam.support.RecordingDomainEventPublisher;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -28,12 +29,13 @@ class BookWriterApplicationServiceTest {
   private final FakeBookRepositoryPort bookRepositoryPort = new FakeBookRepositoryPort();
   private final FakeThumbnailStoragePort thumbnailStoragePort = new FakeThumbnailStoragePort();
   // 스프링 대신 발행된 이벤트를 리스트에 모은다. 파일 뒷정리는 ThumbnailCleanupListenerTest에서 본다
-  private final List<Object> events = new ArrayList<>();
+  private final RecordingDomainEventPublisher publisher = new RecordingDomainEventPublisher();
+  private final List<Object> events = publisher.payloads();
   private final BookWriterApplicationService service =
       new BookWriterApplicationService(
           thumbnailStoragePort,
-          new BookCreator(bookRepositoryPort),
-          new BookUpdater(bookRepositoryPort, events::add),
+          new BookCreator(bookRepositoryPort, publisher),
+          new BookUpdater(bookRepositoryPort, publisher),
           mock(CacheInvalidation.class));
 
   private static final String OLD_URL = FakeThumbnailStoragePort.BASE_URL + "books/old.png";
@@ -194,21 +196,21 @@ class BookWriterApplicationServiceTest {
 
   // (1-9)
   @Test
-  @DisplayName("썸네일과 함께 등록에 성공하면 이벤트를 발행하지 않고 올린 파일도 지우지 않는다")
+  @DisplayName("썸네일과 함께 등록에 성공하면 도서 생성 이벤트만 내고 올린 파일도 지우지 않는다")
   void createWithThumbnailKeepsUploaded() {
     service.create(request(null), png());
 
-    assertThat(events).isEmpty();
+    assertThat(events).singleElement().isInstanceOf(BookEvent.class);
     assertThat(thumbnailStoragePort.deletedKeys()).isEmpty();
   }
 
   // (1-10)
   @Test
-  @DisplayName("썸네일 없이 등록하면 이벤트를 발행하지 않는다")
+  @DisplayName("썸네일 없이 등록해도 도서 생성 이벤트는 낸다")
   void createWithoutThumbnailPublishesNothing() {
     service.create(request(null), null);
 
-    assertThat(events).isEmpty();
+    assertThat(events).singleElement().isInstanceOf(BookEvent.class);
   }
 
   // (1-11)
@@ -308,7 +310,7 @@ class BookWriterApplicationServiceTest {
 
     assertThat(bookDto.thumbnailUrl()).isEqualTo(OLD_URL);
     assertThat(thumbnailStoragePort.uploadedKeys()).isEmpty();
-    assertThat(events).isEmpty();
+    assertThat(events).containsExactly(BookEvent.updated(saved.getId()));
   }
 
   // (2-5)
@@ -321,19 +323,21 @@ class BookWriterApplicationServiceTest {
 
     String newKey = thumbnailStoragePort.uploadedKeys().get(0);
     assertThat(bookDto.thumbnailUrl()).isEqualTo(FakeThumbnailStoragePort.BASE_URL + newKey);
-    assertThat(events).containsExactly(new ThumbnailChangedEvent("books/old.png"));
+    assertThat(events)
+        .containsExactly(
+            new ThumbnailDeleteEvent("books/old.png"), BookEvent.updated(saved.getId()));
     assertThat(thumbnailStoragePort.deletedKeys()).isEmpty();
   }
 
   // (2-6)
   @Test
-  @DisplayName("썸네일이 없던 도서에 썸네일을 넣으면 지울 이전 파일이 없어 이벤트를 발행하지 않는다")
+  @DisplayName("썸네일이 없던 도서에 썸네일을 넣으면 지울 파일 이벤트 없이 수정 이벤트만 낸다")
   void updateAddsThumbnailToBookWithoutOne() {
     Book saved = savedBook();
 
     service.update(saved.getId(), updateRequest(), png());
 
-    assertThat(events).isEmpty();
+    assertThat(events).containsExactly(BookEvent.updated(saved.getId()));
   }
 
   // (2-8)

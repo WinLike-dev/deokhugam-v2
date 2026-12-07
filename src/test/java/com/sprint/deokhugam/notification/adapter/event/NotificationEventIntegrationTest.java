@@ -28,12 +28,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 커밋 후 리스너와 REQUIRES_NEW의 실제 저장을 확인하므로 테스트 자체에 @Transactional을 붙이지 않는다. */
 @SpringBootTest
 @ActiveProfiles("test")
+@TestPropertySource(properties = "app.events.delivery-mode=in-process")
 @Import(IntegrationTestcontainersConfig.class)
 @Tag("postgres")
 class NotificationEventIntegrationTest {

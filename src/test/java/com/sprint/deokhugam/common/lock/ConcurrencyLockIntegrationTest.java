@@ -68,6 +68,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @TestPropertySource(
     properties = {
       "spring.datasource.hikari.maximum-pool-size=32",
+      "app.events.delivery-mode=in-process",
       "management.endpoints.web.exposure.include=health,info,prometheus"
     })
 class ConcurrencyLockIntegrationTest {

@@ -12,6 +12,7 @@ import com.sprint.deokhugam.book.application.provided.query.BookFinder;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.lock.LockTemplate;
+import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
 import com.sprint.deokhugam.review.application.required.ReviewRepositoryPort;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.exception.ReviewErrorCode;
@@ -35,6 +36,7 @@ public class ReviewApplicationServiceSoftDeleteTest {
   @Mock ReviewRepositoryPort reviewRepositoryPort;
   @Mock BookReviewStatsCommand bookReviewStatsCommand;
   @Mock BookFinder bookFinder;
+  @Mock DomainEventPublisher eventPublisher;
   @Spy LockTemplate lockTemplate = LockTestSupport.pessimistic();
   @InjectMocks ReviewApplicationService service;
 
