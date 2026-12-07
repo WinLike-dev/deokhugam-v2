@@ -1,5 +1,6 @@
 package com.sprint.deokhugam.user.application;
 
+import com.sprint.deokhugam.auth.domain.AuthErrorCode;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.user.application.dto.PowerUserCursor;
@@ -56,6 +57,9 @@ public class UserQueryService implements UserFinder, UserLogin {
   public UserResult login(LoginUserQuery query) {
     Email email = Email.to(query.email());
     User user = findByEmail(email);
+    if (user.getPassword() == null) {
+      throw new BusinessException(AuthErrorCode.SOCIAL_ACCOUNT_ONLY);
+    }
     boolean matches = passwordHasher.matches(query.password(), user.getPassword().password());
     if (!matches) {
       throw new BusinessException(UserErrorCode.LOGIN_FAILED);
