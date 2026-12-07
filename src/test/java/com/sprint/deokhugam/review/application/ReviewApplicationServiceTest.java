@@ -10,6 +10,7 @@ import com.sprint.deokhugam.review.application.dto.res.ReviewResponse;
 import com.sprint.deokhugam.review.application.provided.query.ReviewFinder;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.exception.ReviewErrorCode;
+import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
 import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
 import com.sprint.deokhugam.user.domain.User;
@@ -20,10 +21,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 // 통합테스트
 @SpringBootTest
+@ActiveProfiles("test")
+@Import(PostgresTestcontainersConfig.class)
 @Transactional
 class ReviewApplicationServiceTest {
   @Autowired ReviewUseCase reviewUseCase;

@@ -7,6 +7,7 @@ import com.sprint.deokhugam.common.config.JpaConfig;
 import com.sprint.deokhugam.common.config.QuerydslConfig;
 import com.sprint.deokhugam.review.application.dto.req.ReviewSearchCondition;
 import com.sprint.deokhugam.review.domain.Review;
+import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
 import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
 import com.sprint.deokhugam.user.domain.User;
@@ -32,7 +33,8 @@ import org.springframework.test.context.ActiveProfiles;
   QuerydslConfig.class,
   JpaConfig.class,
   ReviewQuerydslRepository.class,
-  JacksonAutoConfiguration.class
+  JacksonAutoConfiguration.class,
+  PostgresTestcontainersConfig.class
 })
 class ReviewQuerydslRepositoryTest {
 

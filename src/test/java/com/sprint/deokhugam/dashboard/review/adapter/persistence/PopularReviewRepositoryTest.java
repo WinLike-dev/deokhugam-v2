@@ -13,6 +13,7 @@ import com.sprint.deokhugam.dashboard.review.domain.PopularReview;
 import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.ReviewLike;
+import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
 import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
 import com.sprint.deokhugam.user.domain.User;
@@ -46,7 +47,8 @@ import org.springframework.test.context.ActiveProfiles;
   QuerydslConfig.class,
   JpaConfig.class,
   // 파워 유저 기능에서 UserRankingStatsConverter는 엔티티의 값을 JSON으로 바꿔 DB에 저장하는 변환기.
-  JacksonAutoConfiguration.class
+  JacksonAutoConfiguration.class,
+  PostgresTestcontainersConfig.class
 })
 public class PopularReviewRepositoryTest {
 

@@ -9,6 +9,7 @@ import com.sprint.deokhugam.notification.application.dto.NotificationSearchCond;
 import com.sprint.deokhugam.notification.application.required.NotificationPersistencePort;
 import com.sprint.deokhugam.notification.domain.Notification;
 import com.sprint.deokhugam.review.domain.Review;
+import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
 import com.sprint.deokhugam.user.domain.User;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
@@ -24,6 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Sort.Direction;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -32,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 실제 PostgreSQL의 UUID 비교와 벌크 삭제를 검증한다. 각 테스트 데이터는 롤백한다. */
 @SpringBootTest
 @ActiveProfiles("test")
+@Import(PostgresTestcontainersConfig.class)
 @Tag("postgres")
 @Transactional
 class NotificationPersistencePortTest {
