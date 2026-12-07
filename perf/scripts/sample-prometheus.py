@@ -18,6 +18,8 @@ prefixes = (
     "deokhugam_lock_",
     "deokhugam_outbox_",
     "deokhugam_kafka_",
+    "deokhugam_search_",
+    "resilience4j_circuitbreaker_",
 )
 
 with open(output, "w", buffering=1) as out:

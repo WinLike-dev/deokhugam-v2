@@ -198,6 +198,32 @@ class BookQueryServiceTest {
     assertThat(page.totalElements()).isEqualTo(1);
   }
 
+  // (4-7)
+  @Test
+  @DisplayName("relevance는 점수 대신 createdAt으로 정렬하고 커서는 Double로 읽히는 0.0을 준다")
+  void searchRelevanceFallsBackToCreatedAt() {
+    savedBook("먼저", "저자", null, LocalDate.of(2020, 1, 1));
+    savedBook("나중", "저자", null, LocalDate.of(2020, 1, 1));
+
+    CursorPageResponse<BookDto> page =
+        bookQueryService.search(condition(null, BookSortField.RELEVANCE, Sort.Direction.DESC), 1);
+
+    assertThat(titles(page)).containsExactly("나중");
+    assertThat(page.nextCursor()).isEqualTo("0.0");
+    assertThat(page.hasNext()).isTrue();
+  }
+
+  // (4-8)
+  @Test
+  @DisplayName("relevance 커서로 끝까지 넘겨도 중복·누락 없이 이어진다")
+  void searchRelevanceWithPages() {
+    savedBook("A", "저자", null, LocalDate.of(2020, 1, 1));
+    savedBook("B", "저자", null, LocalDate.of(2020, 1, 1));
+
+    assertThat(collectAllPages(BookSortField.RELEVANCE, Sort.Direction.ASC, 1))
+        .containsExactly("A", "B");
+  }
+
   // ===== (4) search() : 정렬과 커서 페이지 =====
   // (4-1)
   @Test

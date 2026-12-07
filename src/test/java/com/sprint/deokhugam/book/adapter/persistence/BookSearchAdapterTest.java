@@ -322,4 +322,21 @@ class BookSearchAdapterTest {
 
     assertThat(result).extracting(Book::getTitle).containsExactly("클린 나", "클린 가");
   }
+
+  // (4-6)
+  @Test
+  @DisplayName("relevance 정렬은 createdAt으로 대체하고 커서도 createdAt으로 이어진다")
+  void cursorByRelevanceFallsBackToCreatedAt() {
+    saved("A"); // at(0)
+    saved("B"); // at(1)
+    saved("C"); // at(2)
+    flushAndClear();
+
+    assertThat(collectAllPages(BookSortField.RELEVANCE, Sort.Direction.ASC, 1))
+        .extracting(Book::getTitle)
+        .containsExactly("A", "B", "C");
+    assertThat(collectAllPages(BookSortField.RELEVANCE, Sort.Direction.DESC, 1))
+        .extracting(Book::getTitle)
+        .containsExactly("C", "B", "A");
+  }
 }

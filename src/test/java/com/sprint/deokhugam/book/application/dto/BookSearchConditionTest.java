@@ -56,5 +56,12 @@ class BookSearchConditionTest {
         .isInstanceOf(BusinessException.class)
         .extracting("errorCode")
         .isEqualTo(CommonErrorCode.INVALID_INPUT);
+    assertThatThrownBy(
+            () ->
+                new BookSearchCondition(
+                    null, BookSortField.RELEVANCE, Sort.Direction.DESC, "높음", Instant.now()))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(CommonErrorCode.INVALID_INPUT);
   }
 }

@@ -4,13 +4,16 @@ import com.sprint.deokhugam.book.application.provided.command.BookReviewStatsCom
 import com.sprint.deokhugam.book.application.provided.query.BookFinder;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.comment.application.provided.CommentUseCase;
+import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.exception.BusinessException;
+import com.sprint.deokhugam.common.exception.CommonErrorCode;
 import com.sprint.deokhugam.common.lock.LockContext;
 import com.sprint.deokhugam.common.lock.LockResource;
 import com.sprint.deokhugam.common.lock.LockTemplate;
 import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
 import com.sprint.deokhugam.common.outbox.EventTopics;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
+import com.sprint.deokhugam.common.search.SearchCursor;
 import com.sprint.deokhugam.notification.domain.NotifyEvent;
 import com.sprint.deokhugam.review.application.dto.req.CreateReviewCommand;
 import com.sprint.deokhugam.review.application.dto.req.ReviewSearchCondition;
@@ -20,6 +23,7 @@ import com.sprint.deokhugam.review.application.required.ReviewLikeQueryPort;
 import com.sprint.deokhugam.review.application.required.ReviewLikeRepositoryPort;
 import com.sprint.deokhugam.review.application.required.ReviewQueryPort;
 import com.sprint.deokhugam.review.application.required.ReviewRepositoryPort;
+import com.sprint.deokhugam.review.application.required.ReviewSearchPort;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.ReviewEvent;
 import com.sprint.deokhugam.review.domain.ReviewLike;
@@ -29,9 +33,11 @@ import com.sprint.deokhugam.user.domain.Role;
 import com.sprint.deokhugam.user.domain.User;
 import com.sprint.deokhugam.user.domain.ranking.UserActivityEvent;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,6 +55,8 @@ public class ReviewApplicationService implements ReviewUseCase {
   private final ReviewLikeRepositoryPort reviewLikeRepositoryPort;
   private final ReviewQueryPort reviewQueryPort;
   private final ReviewRepositoryPort reviewRepositoryPort;
+  private final ReviewSearchPort reviewSearchPort;
+  private final CacheTransactions cacheTransactions;
 
   private final CommentUseCase commentUseCase;
   private final BookReviewStatsCommand bookReviewStatsCommand;
@@ -119,25 +127,49 @@ public class ReviewApplicationService implements ReviewUseCase {
   }
 
   @Override
-  @Transactional(readOnly = true)
   public CursorPageResponse<ReviewResponse> searchReviewsByPagination(
       ReviewSearchCondition condition, UUID requestUserId) {
-    List<Review> reviewList = reviewQueryPort.search(condition);
-    long totalElements = reviewQueryPort.count(condition);
+    // ES 호출 전에 입력을 검증한다. 잘못된 요청이 회로 실패로 잡히지 않게 하려는 것
+    validate(condition);
+    CursorPageResponse<ReviewResponse> page = reviewSearchPort.search(condition);
+    if (requestUserId == null || page.content().isEmpty()) {
+      return page;
+    }
 
-    List<UUID> reviewIds = reviewList.stream().map(Review::getId).toList();
-
-    List<UUID> likeIdsByRequestId =
-        (requestUserId == null || reviewIds.isEmpty())
-            ? List.of()
-            : reviewLikeQueryPort.findReviewLikeIdsByRequestId(reviewIds, requestUserId);
-
-    List<ReviewResponse> responses =
-        reviewList.stream()
-            .map(review -> ReviewResponse.of(review, likeIdsByRequestId.contains(review.getId())))
+    // 좋아요 조회는 회로 밖에서 따로 읽는다. DB 지연이 ES 실패로 집계되지 않게 하려는 것
+    List<UUID> reviewIds = page.content().stream().map(ReviewResponse::id).toList();
+    Set<UUID> likedIds =
+        Set.copyOf(
+            cacheTransactions.read(
+                () -> reviewLikeQueryPort.findReviewLikeIdsByRequestId(reviewIds, requestUserId)));
+    List<ReviewResponse> content =
+        page.content().stream()
+            .map(review -> likedIds.contains(review.id()) ? liked(review) : review)
             .toList();
+    return new CursorPageResponse<>(
+        content,
+        page.nextCursor(),
+        page.nextAfter(),
+        page.size(),
+        page.totalElements(),
+        page.hasNext());
+  }
 
-    return toCursorPage(responses, condition, totalElements);
+  private ReviewResponse liked(ReviewResponse review) {
+    return new ReviewResponse(
+        review.id(),
+        review.bookId(),
+        review.bookTitle(),
+        review.bookThumbnailUrl(),
+        review.userId(),
+        review.userNickname(),
+        review.content(),
+        review.rating(),
+        review.likeCount(),
+        review.commentCount(),
+        true,
+        review.createdAt(),
+        review.updatedAt());
   }
 
   // 자기 리뷰에도 좋아요 표시 가능
@@ -280,14 +312,45 @@ public class ReviewApplicationService implements ReviewUseCase {
     return reviewLike;
   }
 
-  private CursorPageResponse<ReviewResponse> toCursorPage(
-      List<ReviewResponse> responses, ReviewSearchCondition condition, long totalElements) {
-    return CursorPageResponse.of(
-        responses,
-        condition.limit(),
-        response -> "rating".equals(condition.orderBy()) ? response.rating() : response.createdAt(),
-        ReviewResponse::createdAt,
-        totalElements);
+  // orderBy·direction·limit·커서 쌍과 커서 형식을 ES 호출 전에 확인한다
+  private void validate(ReviewSearchCondition condition) {
+    String orderBy = condition.orderBy() == null ? "createdAt" : condition.orderBy();
+    if (!Set.of("createdAt", "rating", "relevance").contains(orderBy)) {
+      throw invalid("orderBy=" + condition.orderBy());
+    }
+
+    String direction = condition.direction() == null ? "DESC" : condition.direction();
+    if (!"ASC".equalsIgnoreCase(direction) && !"DESC".equalsIgnoreCase(direction)) {
+      throw invalid("direction=" + condition.direction());
+    }
+
+    if (condition.limit() < 1 || condition.limit() > 100) {
+      throw invalid("limit=" + condition.limit());
+    }
+
+    if ((condition.cursor() == null) != (condition.after() == null)) {
+      throw invalid("cursor와 after는 함께 보내야 합니다.");
+    }
+
+    if (condition.cursor() == null) {
+      return;
+    }
+    SearchCursor.epochNanos(condition.after());
+    String value = SearchCursor.decode(condition.cursor()).value();
+    try {
+      switch (orderBy) {
+        case "createdAt" -> SearchCursor.epochNanos(Instant.parse(value));
+        case "rating" -> Integer.parseInt(value);
+        case "relevance" -> SearchCursor.score(value);
+        default -> throw invalid("orderBy=" + orderBy);
+      }
+    } catch (NumberFormatException | DateTimeParseException e) {
+      throw invalid("cursor=" + condition.cursor());
+    }
+  }
+
+  private BusinessException invalid(String message) {
+    return new BusinessException(CommonErrorCode.INVALID_INPUT, message);
   }
 
   private void publishReview(ReviewEvent event) {

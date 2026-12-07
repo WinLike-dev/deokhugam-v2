@@ -2,6 +2,7 @@ package com.sprint.deokhugam.book.application.dto;
 
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
+import com.sprint.deokhugam.common.search.SearchCursor;
 import java.time.Instant;
 import org.springframework.data.domain.Sort;
 
@@ -18,6 +19,10 @@ public record BookSearchCondition(
     // 공백만 있는 키워드는 없는 것으로 본다
     keyword = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
 
+    if (sortField == null || direction == null) {
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT, "정렬 기준과 방향이 필요합니다.");
+    }
+
     // cursor와 after는 한 쌍이다. 하나만 오면 어디부터 이어 줄지 정할 수 없다
     if ((cursor == null) != (after == null)) {
       throw new BusinessException(CommonErrorCode.INVALID_INPUT, "cursor와 after는 함께 보내야 합니다.");
@@ -25,6 +30,7 @@ public record BookSearchCondition(
 
     // 커서가 정렬 기준 타입으로 읽히는지 여기서 미리 확인한다 (틀리면 400). 변환된 값은 저장소가 다시 만든다
     if (cursor != null) {
+      SearchCursor.epochNanos(after);
       sortField.parseCursor(cursor);
     }
   }
