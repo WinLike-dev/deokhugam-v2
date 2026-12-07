@@ -64,6 +64,21 @@ class AuthIntegrationTest {
 
   private record AuthSession(UUID userId, String email, String accessToken, Cookie refreshCookie) {}
 
+  @Test
+  void oauth2IsDisabledWithoutClientCredentials() throws Exception {
+    mockMvc.perform(get("/oauth2/authorization/google")).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/login/oauth2/code/google")).andExpect(status().isUnauthorized());
+    mockMvc
+        .perform(
+            post("/api/auth/oauth2/token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"code":"unused"}
+                    """))
+        .andExpect(status().isUnauthorized());
+  }
+
   private AuthSession registerAndLogin(String email, String nickname) throws Exception {
     MvcResult reg =
         mockMvc

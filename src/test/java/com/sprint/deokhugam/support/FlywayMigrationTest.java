@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
-// 빈 PostgreSQL에 Flyway V1 마이그레이션과 Hibernate validate가 함께 통과하는지 확인한다
+// 빈 PostgreSQL에 Flyway 마이그레이션과 Hibernate validate가 함께 통과하는지 확인한다
 @SpringBootTest
 @ActiveProfiles("test")
 @Import(IntegrationTestcontainersConfig.class)
@@ -27,7 +27,7 @@ class FlywayMigrationTest {
   void migrationsApplied() {
     MigrationInfo current = flyway.info().current();
     assertThat(current).isNotNull();
-    assertThat(current.getVersion().getVersion()).isEqualTo("2");
+    assertThat(current.getVersion().getVersion()).isEqualTo("3");
 
     List<String> tables =
         jdbcTemplate.queryForList(
@@ -41,13 +41,35 @@ class FlywayMigrationTest {
             "comments",
             "notifications",
             "popular_books",
-            "popular_reviews");
+            "popular_reviews",
+            "user_social_accounts");
 
     List<String> userColumns =
         jdbcTemplate.queryForList(
             "select column_name from information_schema.columns where table_name = 'users'",
             String.class);
     assertThat(userColumns).contains("role");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                """
+                select is_nullable from information_schema.columns
+                where table_schema = 'public' and table_name = 'users' and column_name = 'password'
+                """,
+                String.class))
+        .isEqualTo("YES");
+
+    List<String> socialAccountConstraints =
+        jdbcTemplate.queryForList(
+            """
+            select constraint_name from information_schema.table_constraints
+            where table_schema = 'public' and table_name = 'user_social_accounts'
+            """,
+            String.class);
+    assertThat(socialAccountConstraints)
+        .contains(
+            "pk_user_social_accounts",
+            "fk_user_social_accounts_user",
+            "uk_user_social_accounts_provider_user");
 
     List<String> indexes =
         jdbcTemplate.queryForList(
@@ -57,6 +79,7 @@ class FlywayMigrationTest {
             "idx_reviews_created_at_id",
             "idx_reviews_rating_created_at_id",
             "idx_notifications_confirmed_at",
-            "idx_popular_reviews_period_rank");
+            "idx_popular_reviews_period_rank",
+            "idx_user_social_accounts_user_id");
   }
 }
