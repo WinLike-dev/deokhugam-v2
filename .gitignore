@@ -50,4 +50,6 @@ logs/
 .logs/
 log-data/
 uploads/
+perf/results/
+perf/seed/targets.json
 
