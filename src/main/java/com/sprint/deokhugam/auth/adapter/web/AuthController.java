@@ -11,7 +11,6 @@ import jakarta.validation.Valid;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,13 +32,7 @@ public class AuthController {
   @PostMapping("/login")
   public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
     LoginResult result = authUseCase.login(request.email(), request.password());
-    ResponseCookie refreshCookie =
-        authCookieHelper.createRefreshTokenCookie(
-            result.tokens().refreshToken(), result.tokens().refreshExpiresInSeconds());
-
-    return ResponseEntity.ok()
-        .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
-        .body(LoginResponse.from(result));
+    return authCookieHelper.loginResponse(result);
   }
 
   @PostMapping("/reissue")
@@ -48,12 +41,7 @@ public class AuthController {
           String refreshToken) {
     try {
       LoginResult result = authUseCase.reissue(refreshToken);
-      ResponseCookie nextCookie =
-          authCookieHelper.createRefreshTokenCookie(
-              result.tokens().refreshToken(), result.tokens().refreshExpiresInSeconds());
-      return ResponseEntity.ok()
-          .header(HttpHeaders.SET_COOKIE, nextCookie.toString())
-          .body(LoginResponse.from(result));
+      return authCookieHelper.loginResponse(result);
     } catch (BusinessException e) {
       ErrorCode code = e.getErrorCode();
       return ResponseEntity.status(code.getStatus())

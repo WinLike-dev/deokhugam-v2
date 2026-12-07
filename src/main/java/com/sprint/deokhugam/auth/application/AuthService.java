@@ -3,6 +3,8 @@ package com.sprint.deokhugam.auth.application;
 import com.sprint.deokhugam.auth.adapter.jwt.JwtProperties;
 import com.sprint.deokhugam.auth.application.dto.LoginResult;
 import com.sprint.deokhugam.auth.application.provided.AuthUseCase;
+import com.sprint.deokhugam.auth.application.required.OAuth2CodeStorePort;
+import com.sprint.deokhugam.auth.application.required.OAuth2CodeStorePort.OAuth2Code;
 import com.sprint.deokhugam.auth.application.required.TokenProviderPort;
 import com.sprint.deokhugam.auth.application.required.TokenStorePort;
 import com.sprint.deokhugam.auth.application.required.TokenStorePort.RotateResult;
@@ -16,6 +18,8 @@ import com.sprint.deokhugam.user.application.dto.query.LoginUserQuery;
 import com.sprint.deokhugam.user.application.dto.result.UserResult;
 import com.sprint.deokhugam.user.application.provided.query.UserFinder;
 import com.sprint.deokhugam.user.application.provided.query.UserLogin;
+import com.sprint.deokhugam.user.domain.SocialProvider;
+import com.sprint.deokhugam.user.domain.exception.UserErrorCode;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,34 +33,58 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AuthService implements AuthUseCase {
 
-  private static final String LOGIN_METRIC = "deokhugam.auth.login";
   private static final String REUSE_METRIC = "deokhugam.auth.token.reuse_detected";
 
   private final UserLogin userLogin;
   private final UserFinder userFinder;
   private final TokenProviderPort tokenProviderPort;
   private final TokenStorePort tokenStorePort;
+  private final OAuth2CodeStorePort oauth2CodeStore;
   private final JwtProperties jwtProperties;
   private final MeterRegistry meterRegistry;
+  private final AuthLoginMetrics loginMetrics;
 
   @Override
   public LoginResult login(String email, String password) {
     try {
       UserResult user = userLogin.login(new LoginUserQuery(email, password));
-      AuthPrincipal principal = new AuthPrincipal(user.id(), user.email(), user.role());
-      String familyId = UUID.randomUUID().toString();
-      TokenPair tokens = tokenProviderPort.issueTokenPair(principal, familyId);
-      tokenStorePort.saveRefreshToken(
-          user.id(),
-          familyId,
-          tokens.refreshJti(),
-          Duration.ofSeconds(tokens.refreshExpiresInSeconds()));
-      recordLogin("local", "success");
-      return new LoginResult(user, tokens);
+      LoginResult result = issueLoginTokens(user);
+      loginMetrics.recordLocal(true);
+      return result;
     } catch (RuntimeException e) {
-      recordLogin("local", "fail");
+      loginMetrics.recordLocal(false);
       throw e;
     }
+  }
+
+  @Override
+  public LoginResult exchangeOAuth2Code(String code) {
+    SocialProvider provider = null;
+    try {
+      OAuth2Code loginCode =
+          oauth2CodeStore
+              .consumeCode(code)
+              .orElseThrow(() -> new BusinessException(AuthErrorCode.OAUTH2_INVALID_CODE));
+      provider = loginCode.provider();
+      LoginResult result = issueLoginTokens(findActiveUserForOAuth2(loginCode.userId()));
+      loginMetrics.recordOAuth2(provider, true);
+      return result;
+    } catch (RuntimeException e) {
+      loginMetrics.recordOAuth2(provider, false);
+      throw e;
+    }
+  }
+
+  private LoginResult issueLoginTokens(UserResult user) {
+    AuthPrincipal principal = new AuthPrincipal(user.id(), user.email(), user.role());
+    String familyId = UUID.randomUUID().toString();
+    TokenPair tokens = tokenProviderPort.issueTokenPair(principal, familyId);
+    tokenStorePort.saveRefreshToken(
+        user.id(),
+        familyId,
+        tokens.refreshJti(),
+        Duration.ofSeconds(tokens.refreshExpiresInSeconds()));
+    return new LoginResult(user, tokens);
   }
 
   @Override
@@ -123,6 +151,17 @@ public class AuthService implements AuthUseCase {
     }
   }
 
+  private UserResult findActiveUserForOAuth2(UUID userId) {
+    try {
+      return userFinder.getUserDetail(userId);
+    } catch (BusinessException e) {
+      if (e.getErrorCode() == UserErrorCode.NOT_FOUND) {
+        throw new BusinessException(AuthErrorCode.OAUTH2_WITHDRAWN_ACCOUNT, e);
+      }
+      throw e;
+    }
+  }
+
   private void blacklistIfValid(String rawAccessToken) {
     if (rawAccessToken == null || rawAccessToken.isBlank()) {
       return;
@@ -134,9 +173,5 @@ public class AuthService implements AuthUseCase {
     } catch (BusinessException ignored) {
       // 만료되었거나 파싱할 수 없는 Access Token은 블랙리스트 등록이 불필요하다
     }
-  }
-
-  private void recordLogin(String type, String result) {
-    meterRegistry.counter(LOGIN_METRIC, "type", type, "result", result).increment();
   }
 }
