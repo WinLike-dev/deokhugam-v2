@@ -12,12 +12,12 @@ with params as (
     select
         :users_count::int as total_users,
         :withdrawn_count::int as withdrawn_users,
-        current_date as today,
-        (current_date - 1) as yesterday,
-        date_trunc('week', current_date)::date as this_week,
-        (date_trunc('week', current_date)::date - 7) as prev_week,
-        date_trunc('month', current_date)::date as this_month,
-        (date_trunc('month', current_date) - interval '1 month')::date as prev_month
+        (now() at time zone 'Asia/Seoul')::date as today,
+        ((now() at time zone 'Asia/Seoul')::date - 1) as yesterday,
+        date_trunc('week', (now() at time zone 'Asia/Seoul')::date)::date as this_week,
+        (date_trunc('week', (now() at time zone 'Asia/Seoul')::date)::date - 7) as prev_week,
+        date_trunc('month', (now() at time zone 'Asia/Seoul')::date)::date as this_month,
+        (date_trunc('month', (now() at time zone 'Asia/Seoul')::date) - interval '1 month')::date as prev_month
 ),
 generated as (
     select
@@ -319,7 +319,7 @@ select
     now(),
     tb.book_id,
     p.period,
-    current_date,
+    (now() at time zone 'Asia/Seoul')::date,
     tb.review_count,
     tb.average_rating,
     tb.score,

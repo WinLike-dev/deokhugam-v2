@@ -1,11 +1,13 @@
 package com.sprint.deokhugam.user.application;
 
+import static com.sprint.deokhugam.support.CacheTestSupport.disabledCache;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.user.UserTestFixtures;
@@ -36,7 +38,8 @@ import org.springframework.data.domain.Sort.Direction;
 class UserQueryServiceTest {
   private final UserRepositoryPort repository = mock(UserRepositoryPort.class);
   private final PasswordHasher hasher = mock(PasswordHasher.class);
-  private final UserQueryService service = new UserQueryService(repository, hasher);
+  private final UserQueryService service =
+      new UserQueryService(repository, hasher, disabledCache(), new CacheTransactions());
   private final UUID id = UUID.randomUUID();
 
   @Test

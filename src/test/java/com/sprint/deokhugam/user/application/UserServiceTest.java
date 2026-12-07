@@ -1,10 +1,12 @@
 package com.sprint.deokhugam.user.application;
 
+import static com.sprint.deokhugam.support.CacheTestSupport.disabledCache;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.config.PasswordConfig;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.user.UserTestFixtures;
@@ -28,7 +30,8 @@ class UserServiceTest {
   private final Argon2PasswordHasher hasher =
       new Argon2PasswordHasher(new PasswordConfig().passwordEncoder());
   private final UserCommandService commands = new UserCommandService(repository, hasher);
-  private final UserQueryService queries = new UserQueryService(repository, hasher);
+  private final UserQueryService queries =
+      new UserQueryService(repository, hasher, disabledCache(), new CacheTransactions());
   private final AtomicReference<User> saved = new AtomicReference<>();
   private static final String EMAIL = "tester@example.com";
   private static final String PASSWORD = "Password1!";

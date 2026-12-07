@@ -2,6 +2,7 @@ package com.sprint.deokhugam.book.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import com.sprint.deokhugam.book.FakeBookRepositoryPort;
 import com.sprint.deokhugam.book.FakeThumbnailStoragePort;
@@ -12,6 +13,7 @@ import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.book.domain.Isbn;
 import com.sprint.deokhugam.book.domain.ThumbnailChangedEvent;
 import com.sprint.deokhugam.book.domain.exception.BookErrorCode;
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -31,7 +33,8 @@ class BookWriterApplicationServiceTest {
       new BookWriterApplicationService(
           thumbnailStoragePort,
           new BookCreator(bookRepositoryPort),
-          new BookUpdater(bookRepositoryPort, events::add));
+          new BookUpdater(bookRepositoryPort, events::add),
+          mock(CacheInvalidation.class));
 
   private static final String OLD_URL = FakeThumbnailStoragePort.BASE_URL + "books/old.png";
 

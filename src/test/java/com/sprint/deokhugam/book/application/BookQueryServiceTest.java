@@ -1,5 +1,6 @@
 package com.sprint.deokhugam.book.application;
 
+import static com.sprint.deokhugam.support.CacheTestSupport.disabledCache;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -11,6 +12,7 @@ import com.sprint.deokhugam.book.application.dto.BookSortField;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.book.domain.Isbn;
 import com.sprint.deokhugam.book.domain.exception.BookErrorCode;
+import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import java.time.LocalDate;
@@ -25,7 +27,11 @@ class BookQueryServiceTest {
 
   private final FakeBookRepositoryPort bookRepositoryPort = new FakeBookRepositoryPort();
   private final BookQueryService bookQueryService =
-      new BookQueryService(bookRepositoryPort, new FakeBookSearchPort(bookRepositoryPort));
+      new BookQueryService(
+          bookRepositoryPort,
+          new FakeBookSearchPort(bookRepositoryPort),
+          disabledCache(),
+          new CacheTransactions());
 
   private Book savedBook() {
     return bookRepositoryPort.save(
