@@ -11,5 +11,8 @@ public interface CommentFinder {
 
   Comment findByIdIncludingDeleted(UUID commentId);
 
+  // 댓글 엔티티를 읽지 않고 리뷰 ID만 가져온다. 논리 삭제된 댓글도 찾는다
+  UUID getReviewIdIncludingDeleted(UUID commentId);
+
   List<Comment> findAllByUserId(UUID userId);
 }

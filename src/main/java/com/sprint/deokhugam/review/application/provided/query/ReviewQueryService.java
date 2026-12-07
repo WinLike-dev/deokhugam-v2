@@ -5,6 +5,7 @@ import com.sprint.deokhugam.review.application.required.ReviewQueryPort;
 import com.sprint.deokhugam.review.application.required.ReviewRepositoryPort;
 import com.sprint.deokhugam.review.domain.Review;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,12 @@ public class ReviewQueryService implements ReviewFinder {
   @Transactional
   public Review getByIdForUpdateOrThrow(UUID reviewId) {
     return reviewRepositoryPort.getByIdForUpdateOrThrow(reviewId);
+  }
+
+  @Override
+  @Transactional
+  public Optional<Review> findByIdForUpdate(UUID reviewId) {
+    return reviewRepositoryPort.findByIdForUpdate(reviewId);
   }
 
   @Override

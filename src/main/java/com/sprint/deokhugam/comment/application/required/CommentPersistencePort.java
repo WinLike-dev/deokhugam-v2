@@ -12,6 +12,8 @@ public interface CommentPersistencePort {
 
   Comment findByIdIncludingDeleted(UUID commentId);
 
+  UUID getReviewIdIncludingDeleted(UUID commentId);
+
   List<Comment> findAllByUserId(UUID userId);
 
   void delete(Comment comment);

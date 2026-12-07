@@ -14,6 +14,9 @@ public interface BookRepositoryPort {
   // 논리 삭제된 도서는 빼고 찾는다
   Optional<Book> findActiveById(UUID bookId);
 
+  // 논리 삭제된 도서도 찾고 행 락을 건다
+  Optional<Book> findByIdForUpdate(UUID bookId);
+
   // 논리 삭제된 도서도 찾는다 (물리 삭제용)
   Optional<Book> findById(UUID bookId);
 

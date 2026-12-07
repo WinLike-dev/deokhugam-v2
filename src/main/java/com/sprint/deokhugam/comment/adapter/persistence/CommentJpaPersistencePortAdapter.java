@@ -30,6 +30,11 @@ public class CommentJpaPersistencePortAdapter implements CommentPersistencePort 
   }
 
   @Override
+  public UUID getReviewIdIncludingDeleted(UUID commentId) {
+    return jpaRepository.getReviewIdIncludingDeletedOrThrow(commentId);
+  }
+
+  @Override
   public void delete(Comment comment) {
     jpaRepository.delete(comment);
   }

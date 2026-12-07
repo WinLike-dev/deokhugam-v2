@@ -12,6 +12,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -43,6 +44,11 @@ import lombok.experimental.FieldDefaults;
       @Index(
           name = "idx_reviews_rating_created_at_id",
           columnList = "rating DESC, created_at DESC, id DESC",
+          options = "WHERE deleted_at IS NULL"),
+      @Index(
+          name = "uk_reviews_user_book_active",
+          columnList = "user_id, book_id",
+          unique = true,
           options = "WHERE deleted_at IS NULL")
     })
 public class Review extends BaseSoftDeletableEntity {
@@ -68,6 +74,11 @@ public class Review extends BaseSoftDeletableEntity {
   @ManyToOne(fetch = FetchType.LAZY, optional = false)
   @JoinColumn(name = "book_id", nullable = false)
   Book book;
+
+  // 좋아요 수를 낙관적 락으로 갱신할 때 충돌을 잡는다
+  @Version
+  @Column(name = "version", nullable = false)
+  Long version;
 
   public static Review create(Integer rate, String content, User user, Book book) {
     validateRatingAndContent(rate, content);

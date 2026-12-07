@@ -1,15 +1,19 @@
 package com.sprint.deokhugam.review.adapter.persistence;
 
+import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.review.application.dto.req.ReviewSearchCondition;
 import com.sprint.deokhugam.review.application.dto.res.BookReviewStatsResponse;
 import com.sprint.deokhugam.review.application.provided.query.ReviewAggregationRange;
 import com.sprint.deokhugam.review.application.required.ReviewQueryPort;
 import com.sprint.deokhugam.review.application.required.ReviewRepositoryPort;
 import com.sprint.deokhugam.review.domain.Review;
+import com.sprint.deokhugam.review.domain.exception.ReviewErrorCode;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 
 /*
@@ -20,12 +24,24 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 @Repository
 public class ReviewRepositoryAdapter implements ReviewQueryPort, ReviewRepositoryPort {
+  // reviews의 UNIQUE는 활성 리뷰 부분 인덱스(uk_reviews_user_book_active) 하나뿐이다
+  private static final String UNIQUE_VIOLATION = "23505";
+
   private final ReviewJpaRepository reviewJpaRepository;
   private final ReviewQuerydslRepository reviewQuerydslRepository;
 
   @Override
   public Review save(Review review) {
-    return reviewJpaRepository.save(review);
+    try {
+      // 커밋까지 미루지 않고 INSERT를 보내 중복을 서비스 안에서 409로 바꾼다
+      return reviewJpaRepository.saveAndFlush(review);
+    } catch (DataIntegrityViolationException e) {
+      if (e.getMostSpecificCause() instanceof SQLException sql
+          && UNIQUE_VIOLATION.equals(sql.getSQLState())) {
+        throw new BusinessException(ReviewErrorCode.ALREADY_EXISTS, e);
+      }
+      throw e;
+    }
   }
 
   @Override
@@ -36,6 +52,16 @@ public class ReviewRepositoryAdapter implements ReviewQueryPort, ReviewRepositor
   @Override
   public Review getByIdForUpdateOrThrow(UUID reviewId) {
     return reviewJpaRepository.getByIdForUpdateOrThrow(reviewId);
+  }
+
+  @Override
+  public Optional<Review> findByIdForUpdate(UUID reviewId) {
+    return reviewJpaRepository.findByIdForUpdate(reviewId);
+  }
+
+  @Override
+  public Optional<UUID> findBookIdById(UUID reviewId) {
+    return reviewJpaRepository.findBookIdById(reviewId);
   }
 
   @Override
