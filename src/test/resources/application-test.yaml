@@ -38,3 +38,5 @@ app:
       cookie-secure: false
     bootstrap-admin:
       enabled: false
+  outbox:
+    max-attempts: 3

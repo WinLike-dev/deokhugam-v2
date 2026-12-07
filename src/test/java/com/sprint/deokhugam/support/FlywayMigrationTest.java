@@ -27,7 +27,7 @@ class FlywayMigrationTest {
   void migrationsApplied() {
     MigrationInfo current = flyway.info().current();
     assertThat(current).isNotNull();
-    assertThat(current.getVersion().getVersion()).isEqualTo("5");
+    assertThat(current.getVersion().getVersion()).isEqualTo("6");
 
     List<String> tables =
         jdbcTemplate.queryForList(
@@ -43,6 +43,7 @@ class FlywayMigrationTest {
             "popular_books",
             "popular_reviews",
             "user_social_accounts",
+            "outbox_events",
             "batch_job_instance",
             "batch_job_execution",
             "batch_job_execution_params",
@@ -100,6 +101,41 @@ class FlywayMigrationTest {
             "idx_users_ranking_weekly",
             "idx_users_ranking_monthly",
             "idx_users_ranking_all_time");
+
+    List<String> outboxConstraints =
+        jdbcTemplate.queryForList(
+            """
+            select constraint_name from information_schema.table_constraints
+            where table_schema = 'public' and table_name = 'outbox_events'
+            """,
+            String.class);
+    assertThat(outboxConstraints)
+        .contains(
+            "pk_outbox_events",
+            "uk_outbox_events_event_id",
+            "ck_outbox_events_status",
+            "ck_outbox_events_attempt_count",
+            "ck_outbox_events_published_at");
+    assertThat(indexes)
+        .contains(
+            "idx_outbox_events_pending",
+            "idx_outbox_events_pending_key",
+            "idx_outbox_events_published_at");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select indexdef from pg_indexes where indexname = 'idx_outbox_events_pending'",
+                String.class))
+        .contains("(next_attempt_at, created_at, id)", "PENDING");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select indexdef from pg_indexes where indexname = 'idx_outbox_events_pending_key'",
+                String.class))
+        .contains("(topic, partition_key, created_at, id)", "PENDING");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select indexdef from pg_indexes where indexname = 'idx_outbox_events_published_at'",
+                String.class))
+        .contains("(published_at)", "PUBLISHED");
 
     // 활성 리뷰 중복 방지는 논리 삭제 행을 뺀 부분 유니크 인덱스여야 한다
     assertThat(
