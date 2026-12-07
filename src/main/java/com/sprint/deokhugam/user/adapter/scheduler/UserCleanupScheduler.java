@@ -1,33 +1,22 @@
 package com.sprint.deokhugam.user.adapter.scheduler;
 
+import com.sprint.deokhugam.common.batch.MaintenanceBatchRunner;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
+import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.batch.core.job.Job;
-import org.springframework.batch.core.job.parameters.JobParameters;
-import org.springframework.batch.core.job.parameters.JobParametersBuilder;
-import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
-@Slf4j
 @RequiredArgsConstructor
 public class UserCleanupScheduler {
 
-  private final JobOperator jobOperator;
-  private final Job userCleanupJob;
+  private final MaintenanceBatchRunner batchRunner;
 
   @Scheduled(cron = "0 0 0 * * *", zone = "Asia/Seoul")
   public void cleanup() {
-    JobParameters parameters =
-        new JobParametersBuilder()
-            .addLong("requestedAt", System.currentTimeMillis())
-            .toJobParameters();
-
-    try {
-      jobOperator.start(userCleanupJob, parameters);
-    } catch (Exception e) {
-      log.error("유저 삭제 실패 ", e);
-    }
+    batchRunner.cleanupScheduled(
+        MaintenanceBatchRunner.ACCOUNT_PURGE_JOB,
+        LocalDate.now(RankingPeriod.ZONE).atStartOfDay(RankingPeriod.ZONE).toInstant());
   }
 }

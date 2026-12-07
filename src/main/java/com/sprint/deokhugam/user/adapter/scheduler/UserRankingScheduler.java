@@ -1,18 +1,15 @@
 package com.sprint.deokhugam.user.adapter.scheduler;
 
-import com.sprint.deokhugam.common.cache.CacheInvalidation;
-import com.sprint.deokhugam.common.cache.CacheRegion;
+import com.sprint.deokhugam.common.batch.BatchJobProperties;
+import com.sprint.deokhugam.common.batch.MaintenanceBatchRunner;
 import com.sprint.deokhugam.common.ranking.RankingPeriod;
-import com.sprint.deokhugam.user.application.dto.query.PowerUserSearchCond;
+import com.sprint.deokhugam.user.application.PowerUserCacheRefresh;
 import com.sprint.deokhugam.user.application.provided.command.UserActivityCommand;
 import com.sprint.deokhugam.user.application.provided.query.UserFinder;
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Sort.Direction;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -21,32 +18,27 @@ import org.springframework.stereotype.Component;
 @Slf4j
 public class UserRankingScheduler {
 
-  private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-
   private final UserFinder userFinder;
   private final UserActivityCommand userCommand;
-  private final CacheInvalidation cacheInvalidation;
+  private final PowerUserCacheRefresh cacheRefresh;
+  private final MaintenanceBatchRunner batchRunner;
+  private final BatchJobProperties properties;
 
   @Scheduled(cron = "0 0 * * * *", zone = "Asia/Seoul")
   public void closeRanking() {
-    LocalDate today = LocalDate.now(SEOUL);
-    List<UUID> targetIds = userFinder.findRankingTargetIds();
+    LocalDate today = LocalDate.now(RankingPeriod.ZONE);
+    if (properties.v2Enabled()) {
+      batchRunner.closePowerUsersScheduled(today);
+      return;
+    }
 
-    for (UUID userId : targetIds) {
+    for (UUID userId : userFinder.findRankingTargetIds()) {
       try {
         userCommand.closeRanking(userId, today);
       } catch (RuntimeException e) {
         log.error("유저 순위 마감 실패. userId={}, date={}", userId, today, e);
       }
     }
-    cacheInvalidation.refresh(
-        CacheRegion.POWER_USERS,
-        "",
-        () -> {
-          for (RankingPeriod period : RankingPeriod.values()) {
-            userFinder.findPowerUsers(
-                new PowerUserSearchCond(period, Direction.DESC, null, null, 20));
-          }
-        });
+    cacheRefresh.refresh();
   }
 }
