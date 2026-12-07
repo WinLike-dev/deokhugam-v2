@@ -1,5 +1,9 @@
 package com.sprint.deokhugam.dashboard.review.application;
 
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
+import com.sprint.deokhugam.common.cache.CacheRegion;
+import com.sprint.deokhugam.common.cache.CacheTransactions;
+import com.sprint.deokhugam.common.cache.RedisLookAsideCache;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewDto;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewSearchCondition;
@@ -19,14 +23,18 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Sort.Direction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
 
 @Service
 @RequiredArgsConstructor
 public class PopularReviewApplicationService implements PopularReviewUseCase {
 
   static final int MAX_RANK = 20;
+  private static final TypeReference<CursorPageResponse<PopularReviewDto>> PAGE =
+      new TypeReference<>() {};
 
   // 알림용 상수 추가
   static final int NOTIFICATION_LIMIT = 10;
@@ -34,11 +42,22 @@ public class PopularReviewApplicationService implements PopularReviewUseCase {
   private final PopularReviewSearchPort searchPort;
   private final PopularReviewPersistencePort persistencePort;
   private final ApplicationEventPublisher eventPublisher;
+  private final RedisLookAsideCache cache;
+  private final CacheTransactions cacheTransactions;
+  private final CacheInvalidation cacheInvalidation;
 
   @Override
-  @Transactional(readOnly = true)
   public CursorPageResponse<PopularReviewDto> searchPopularReviewsByPagination(
       PopularReviewSearchCondition condition) {
+    return cache.get(
+        CacheRegion.POPULAR_REVIEWS,
+        condition.period() + ":" + condition.direction() + ":" + condition.limit(),
+        condition.cursor() == null && condition.after() == null,
+        PAGE,
+        () -> cacheTransactions.read(() -> loadPage(condition)));
+  }
+
+  private CursorPageResponse<PopularReviewDto> loadPage(PopularReviewSearchCondition condition) {
     List<PopularReviewDto> responses = searchPort.search(condition);
     long totalElements = searchPort.count(condition);
 
@@ -90,6 +109,12 @@ public class PopularReviewApplicationService implements PopularReviewUseCase {
     }
 
     persistencePort.replaceAll(period, rankings);
+    cacheInvalidation.refresh(
+        CacheRegion.POPULAR_REVIEWS,
+        period + ":",
+        () ->
+            searchPopularReviewsByPagination(
+                new PopularReviewSearchCondition(period, Direction.DESC, null, null, MAX_RANK)));
   }
 
   private PopularReview toPopularReview(

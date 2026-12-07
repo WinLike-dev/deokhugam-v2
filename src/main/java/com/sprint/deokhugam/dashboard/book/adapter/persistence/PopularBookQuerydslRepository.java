@@ -3,11 +3,12 @@ package com.sprint.deokhugam.dashboard.book.adapter.persistence;
 import static com.sprint.deokhugam.dashboard.book.domain.QPopularBook.popularBook;
 
 import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import com.sprint.deokhugam.dashboard.book.application.provided.query.PopularBookSearchCondition;
 import com.sprint.deokhugam.dashboard.book.domain.PopularBook;
+import com.sprint.deokhugam.dashboard.book.domain.QPopularBook;
 import com.sprint.deokhugam.dashboard.book.domain.RankingPeriod;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -19,32 +20,36 @@ public class PopularBookQuerydslRepository {
   private final JPAQueryFactory queryFactory;
 
   public List<PopularBook> searchByCondition(PopularBookSearchCondition condition) {
-    LocalDate latestDate = findLatestBaseDate(condition.period()); // 리뷰 없어도 최신거 보여주기로함
-    if (latestDate == null) return List.of();
-
     return queryFactory
         .selectFrom(popularBook)
         .join(popularBook.book)
         .fetchJoin()
-        .where(
-            popularBook.baseDate.eq(latestDate),
-            periodCondition(condition),
-            cursorCondition(condition))
+        .where(latestRanking(condition.period()), cursorCondition(condition))
         .orderBy(condition.isDescending() ? popularBook.rank.desc() : popularBook.rank.asc())
         .limit(condition.limit() + 1L)
         .fetch();
   }
 
-  private LocalDate findLatestBaseDate(RankingPeriod period) {
-    return queryFactory
-        .select(popularBook.baseDate.max())
-        .from(popularBook)
-        .where(popularBook.period.eq(period))
-        .fetchOne();
+  public long countByCondition(PopularBookSearchCondition condition) {
+    Long count =
+        queryFactory
+            .select(popularBook.count())
+            .from(popularBook)
+            .where(latestRanking(condition.period()))
+            .fetchOne();
+    return count == null ? 0L : count;
   }
 
-  private BooleanExpression periodCondition(PopularBookSearchCondition condition) {
-    return popularBook.period.eq(condition.period());
+  private BooleanExpression latestRanking(RankingPeriod period) {
+    QPopularBook snapshot = new QPopularBook("snapshot");
+    return popularBook
+        .period
+        .eq(period)
+        .and(
+            popularBook.baseDate.eq(
+                JPAExpressions.select(snapshot.baseDate.max())
+                    .from(snapshot)
+                    .where(snapshot.period.eq(period))));
   }
 
   // after 안함

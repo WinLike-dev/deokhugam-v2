@@ -27,6 +27,11 @@ public class PopularBookRepositoryAdapter
   }
 
   @Override
+  public long count(PopularBookSearchCondition condition) {
+    return popularBookQuerydslRepository.countByCondition(condition);
+  }
+
+  @Override
   public void deleteByBookId(UUID bookId) {
     popularBookQuerydslRepository.deleteByBookId(bookId);
   }

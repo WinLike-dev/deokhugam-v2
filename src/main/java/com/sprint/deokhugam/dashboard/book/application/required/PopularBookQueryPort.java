@@ -6,4 +6,6 @@ import java.util.List;
 
 public interface PopularBookQueryPort {
   List<PopularBook> search(PopularBookSearchCondition condition);
+
+  long count(PopularBookSearchCondition condition);
 }

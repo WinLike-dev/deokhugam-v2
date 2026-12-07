@@ -1,6 +1,9 @@
 package com.sprint.deokhugam.user.application;
 
 import com.sprint.deokhugam.auth.domain.AuthErrorCode;
+import com.sprint.deokhugam.common.cache.CacheRegion;
+import com.sprint.deokhugam.common.cache.CacheTransactions;
+import com.sprint.deokhugam.common.cache.RedisLookAsideCache;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.user.application.dto.PowerUserCursor;
@@ -28,18 +31,23 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort.Direction;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
 
 @Service
-@Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class UserQueryService implements UserFinder, UserLogin {
 
+  private static final TypeReference<CursorPageResponse<PowerUserResult>> PAGE =
+      new TypeReference<>() {};
+
   private final UserRepositoryPort userRepositoryPort;
   private final PasswordHasher passwordHasher;
+  private final RedisLookAsideCache cache;
+  private final CacheTransactions cacheTransactions;
 
   @Override
+  @Transactional(readOnly = true)
   public User findByIdOrThrow(UUID userId) {
     return userRepositoryPort
         .findById(userId)
@@ -48,12 +56,14 @@ public class UserQueryService implements UserFinder, UserLogin {
   }
 
   @Override
+  @Transactional(readOnly = true)
   public UserResult getUserDetail(UUID userId) {
     User user = findByIdOrThrow(userId);
     return UserResult.from(user);
   }
 
   @Override
+  @Transactional(readOnly = true)
   public UserResult login(LoginUserQuery query) {
     Email email = Email.to(query.email());
     User user = findByEmail(email);
@@ -68,19 +78,30 @@ public class UserQueryService implements UserFinder, UserLogin {
   }
 
   @Override
+  @Transactional(readOnly = true)
   public List<UUID> findCleanupIds(Instant cutoff, int limit) {
     return userRepositoryPort.findCleanupIds(cutoff, limit);
   }
 
   @Override
+  @Transactional(readOnly = true)
   public List<UUID> findRankingTargetIds() {
     return userRepositoryPort.findRankingTargetIds();
   }
 
   @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public CursorPageResponse<PowerUserResult> findPowerUsers(PowerUserSearchCond cond) {
     LocalDate publishedOn = LocalDate.now(ZoneId.of("Asia/Seoul"));
+    return cache.get(
+        CacheRegion.POWER_USERS,
+        publishedOn + ":" + cond.period() + ":" + cond.direction() + ":" + cond.limit(),
+        cond.cursor() == null && cond.after() == null,
+        PAGE,
+        () -> cacheTransactions.readSnapshot(() -> loadPowerUsers(cond, publishedOn)));
+  }
+
+  private CursorPageResponse<PowerUserResult> loadPowerUsers(
+      PowerUserSearchCond cond, LocalDate publishedOn) {
     List<User> rows = userRepositoryPort.findPowerUsers(cond, publishedOn);
     long totalElements = userRepositoryPort.countPowerUsers(publishedOn);
     CursorPageResponse<User> pageResponse =
