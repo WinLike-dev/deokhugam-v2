@@ -11,8 +11,8 @@ import com.sprint.deokhugam.common.cache.CacheRegion;
 import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.cache.RedisLookAsideCache;
 import com.sprint.deokhugam.common.exception.BusinessException;
+import com.sprint.deokhugam.common.exception.CommonErrorCode;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
-import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -58,15 +58,10 @@ public class BookQueryService implements BookFinder {
   }
 
   @Override
-  @Transactional(readOnly = true)
   public CursorPageResponse<BookDto> search(BookSearchCondition condition, int limit) {
-    // 다음 페이지가 있는지 알기 위해 limit보다 1개 더 가져온다. 넘치는 1개는 응답에서 잘린다
-    List<BookDto> rows =
-        bookSearchPort.search(condition, limit + 1).stream().map(BookDto::from).toList();
-    long totalElements = bookSearchPort.countByKeyword(condition.keyword());
-
-    // nextCursor = 마지막 도서의 정렬 기준 값, nextAfter = 마지막 도서의 createdAt
-    return CursorPageResponse.of(
-        rows, limit, condition.sortField()::cursorOf, BookDto::createdAt, totalElements);
+    if (limit < 1 || limit > 100) {
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT, "limit=" + limit);
+    }
+    return bookSearchPort.searchPage(condition, limit);
   }
 }

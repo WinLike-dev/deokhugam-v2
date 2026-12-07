@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.common.config.JpaConfig;
 import com.sprint.deokhugam.common.config.QuerydslConfig;
+import com.sprint.deokhugam.common.search.SearchCursor;
+import com.sprint.deokhugam.common.search.SearchEngine;
 import com.sprint.deokhugam.review.application.dto.req.ReviewSearchCondition;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
@@ -59,6 +61,74 @@ class ReviewQuerydslRepositoryTest {
     saveReviews();
 
     assertThat(contentsOfAllPages("ASC")).containsExactly("3 old", "3 new", "4 old", "4 new", "5");
+  }
+
+  @Test
+  @DisplayName("relevance 정렬은 createdAt으로 대체하고 점수 커서 대신 after로 이어진다")
+  void searchByRelevanceFallsBackToCreatedAt() {
+    saveReviews();
+
+    List<String> contents = new ArrayList<>();
+    String cursor = null;
+    Instant after = null;
+    while (true) {
+      List<Review> rows =
+          reviewQuerydslRepository.search(
+              new ReviewSearchCondition(
+                  null, null, null, "relevance", "DESC", cursor, after, PAGE_SIZE));
+      List<Review> page = rows.subList(0, Math.min(PAGE_SIZE, rows.size()));
+      page.forEach(row -> contents.add(row.getContent()));
+      if (rows.size() <= PAGE_SIZE) {
+        break;
+      }
+      cursor = "0.0";
+      after = page.getLast().getCreatedAt();
+    }
+
+    assertThat(contents).containsExactly("4 new", "3 new", "5", "4 old", "3 old");
+  }
+
+  @Test
+  @DisplayName("ES가 내려준 커서로 대체 조회해도 정렬값만 꺼내 이어 간다")
+  void searchWithElasticsearchCursor() {
+    saveReviews();
+    List<Review> firstPage =
+        reviewQuerydslRepository.search(
+            new ReviewSearchCondition(null, null, null, "rating", "DESC", null, null, PAGE_SIZE));
+    Review last = firstPage.get(PAGE_SIZE - 1);
+    Review newest =
+        reviewQuerydslRepository
+            .search(
+                new ReviewSearchCondition(
+                    null, null, null, "createdAt", "DESC", null, null, PAGE_SIZE))
+            .getFirst();
+
+    List<Review> byRating =
+        reviewQuerydslRepository.search(
+            new ReviewSearchCondition(
+                null,
+                null,
+                null,
+                "rating",
+                "DESC",
+                SearchCursor.encode(SearchEngine.ELASTICSEARCH, last.getId(), last.getRating()),
+                last.getCreatedAt(),
+                PAGE_SIZE));
+    List<Review> byCreatedAt =
+        reviewQuerydslRepository.search(
+            new ReviewSearchCondition(
+                null,
+                null,
+                null,
+                "createdAt",
+                "DESC",
+                SearchCursor.encode(
+                    SearchEngine.ELASTICSEARCH, newest.getId(), newest.getCreatedAt()),
+                newest.getCreatedAt(),
+                PAGE_SIZE));
+
+    assertThat(byRating).extracting(Review::getContent).startsWith("4 old", "3 new");
+    assertThat(byCreatedAt).extracting(Review::getContent).startsWith("3 new", "5");
   }
 
   private void saveReviews() {

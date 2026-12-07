@@ -20,6 +20,7 @@ class BookSortFieldTest {
     assertThat(BookSortField.from("publishedDate")).isEqualTo(BookSortField.PUBLISHED_DATE);
     assertThat(BookSortField.from("rating")).isEqualTo(BookSortField.RATING);
     assertThat(BookSortField.from("reviewCount")).isEqualTo(BookSortField.REVIEW_COUNT);
+    assertThat(BookSortField.from("relevance")).isEqualTo(BookSortField.RELEVANCE);
   }
 
   // (1-2)
@@ -42,6 +43,7 @@ class BookSortFieldTest {
         .isEqualTo(LocalDate.of(2013, 12, 24));
     assertThat(BookSortField.RATING.parseCursor("4.5")).isEqualTo(4.5);
     assertThat(BookSortField.REVIEW_COUNT.parseCursor("12")).isEqualTo(12);
+    assertThat(BookSortField.RELEVANCE.parseCursor("1.25")).isEqualTo(1.25);
   }
 
   // (2-2)

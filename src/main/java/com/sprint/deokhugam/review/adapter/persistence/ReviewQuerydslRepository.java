@@ -11,6 +11,7 @@ import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
+import com.sprint.deokhugam.common.search.SearchCursor;
 import com.sprint.deokhugam.review.application.dto.req.ReviewSearchCondition;
 import com.sprint.deokhugam.review.application.dto.res.BookReviewStatsResponse;
 import com.sprint.deokhugam.review.application.provided.query.ReviewAggregationRange;
@@ -27,6 +28,7 @@ import org.springframework.stereotype.Repository;
 public class ReviewQuerydslRepository {
   private static final String ORDER_BY_RATING = "rating";
   private static final String ORDER_BY_CREATED_AT = "createdAt";
+  private static final String ORDER_BY_RELEVANCE = "relevance";
 
   private final JPAQueryFactory queryFactory;
 
@@ -158,6 +160,8 @@ public class ReviewQuerydslRepository {
     return switch (orderBy) {
       case ORDER_BY_CREATED_AT -> new OrderSpecifier<?>[] {createdAtOrder};
       case ORDER_BY_RATING -> new OrderSpecifier<?>[] {ratingOrder, createdAtOrder};
+      // QueryDSL에는 점수가 없어서 관련도 정렬은 생성일 정렬로 대체한다
+      case ORDER_BY_RELEVANCE -> new OrderSpecifier<?>[] {createdAtOrder};
       default ->
           throw new BusinessException(
               CommonErrorCode.INVALID_INPUT, "잘못된 정렬조건 = " + conditionOrderBy);
@@ -184,10 +188,17 @@ public class ReviewQuerydslRepository {
     }
 
     boolean asc = sortDirection(direction) == Order.ASC;
+    // ES가 내려준 커서로 대체 조회할 때도 정렬값만 꺼내 쓴다
+    String value = SearchCursor.decode(cursor).value();
+
+    // relevance 커서는 점수 문자열이라서 createdAt을 이어 가는 after만 쓴다
+    if (ORDER_BY_RELEVANCE.equals(orderBy)) {
+      return asc ? review.createdAt.gt(after) : review.createdAt.lt(after);
+    }
 
     // 평점 기준으로 정렬되어 있을 경우
     if (ORDER_BY_RATING.equals(orderBy)) {
-      int lastRating = Integer.parseInt(cursor);
+      int lastRating = Integer.parseInt(value);
       // OR로 풀어 쓰면 idx_reviews_rating_created_at_id를 범위로 타지 못해서 행 비교로 쓴다
       String rowCompare = asc ? "({0}, {1}) > ({2}, {3})" : "({0}, {1}) < ({2}, {3})";
       return Expressions.booleanTemplate(
@@ -195,7 +206,7 @@ public class ReviewQuerydslRepository {
     }
 
     // 생성일 기준으로 정렬되어 있을 경우 - 애프터 필요없음
-    Instant lastCreatedAt = Instant.parse(cursor);
+    Instant lastCreatedAt = Instant.parse(value);
     return asc ? review.createdAt.gt(lastCreatedAt) : review.createdAt.lt(lastCreatedAt);
   }
 }

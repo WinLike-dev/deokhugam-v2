@@ -16,6 +16,7 @@ import com.sprint.deokhugam.book.application.provided.query.BookFinder;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.comment.application.CommentCommandService;
 import com.sprint.deokhugam.comment.application.provided.CommentUseCase;
+import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
 import com.sprint.deokhugam.review.application.dto.req.CreateReviewCommand;
@@ -24,6 +25,7 @@ import com.sprint.deokhugam.review.application.required.ReviewLikeQueryPort;
 import com.sprint.deokhugam.review.application.required.ReviewLikeRepositoryPort;
 import com.sprint.deokhugam.review.application.required.ReviewQueryPort;
 import com.sprint.deokhugam.review.application.required.ReviewRepositoryPort;
+import com.sprint.deokhugam.review.application.required.ReviewSearchPort;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.exception.ReviewErrorCode;
 import com.sprint.deokhugam.support.LockTestSupport;
@@ -73,6 +75,8 @@ class ReviewCommandServiceTest {
             reviewLikeRepositoryPort,
             mock(ReviewQueryPort.class),
             reviewRepositoryPort,
+            mock(ReviewSearchPort.class),
+            new CacheTransactions(),
             mock(CommentUseCase.class),
             bookReviewStatsCommand,
             bookFinder,
