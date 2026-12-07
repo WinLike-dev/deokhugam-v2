@@ -23,11 +23,11 @@ class FlywayMigrationTest {
   @Autowired private JdbcTemplate jdbcTemplate;
 
   @Test
-  @DisplayName("Flyway 마이그레이션이 적용되고 핵심 테이블·컬럼·부분 인덱스가 생성된다")
+  @DisplayName("Flyway 마이그레이션이 적용되고 핵심 테이블·컬럼·부분 인덱스·배치 메타데이터가 생성된다")
   void migrationsApplied() {
     MigrationInfo current = flyway.info().current();
     assertThat(current).isNotNull();
-    assertThat(current.getVersion().getVersion()).isEqualTo("4");
+    assertThat(current.getVersion().getVersion()).isEqualTo("5");
 
     List<String> tables =
         jdbcTemplate.queryForList(
@@ -42,7 +42,21 @@ class FlywayMigrationTest {
             "notifications",
             "popular_books",
             "popular_reviews",
-            "user_social_accounts");
+            "user_social_accounts",
+            "batch_job_instance",
+            "batch_job_execution",
+            "batch_job_execution_params",
+            "batch_job_execution_context",
+            "batch_step_execution",
+            "batch_step_execution_context");
+
+    // Spring Batch 메타데이터 시퀀스도 Flyway가 만든다 (spring.batch.jdbc.initialize-schema=never)
+    assertThat(
+            jdbcTemplate.queryForList(
+                "select sequence_name from information_schema.sequences"
+                    + " where sequence_schema = 'public'",
+                String.class))
+        .contains("batch_job_instance_seq", "batch_job_execution_seq", "batch_step_execution_seq");
 
     List<String> userColumns =
         jdbcTemplate.queryForList(

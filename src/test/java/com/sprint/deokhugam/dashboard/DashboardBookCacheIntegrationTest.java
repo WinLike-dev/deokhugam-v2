@@ -12,14 +12,13 @@ import com.sprint.deokhugam.book.application.provided.command.BookWriterUseCase;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.common.cache.CacheRegion;
 import com.sprint.deokhugam.common.cache.RedisLookAsideCache;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.dashboard.book.adapter.persistence.PopularBookJpaRepository;
 import com.sprint.deokhugam.dashboard.book.application.PopularBookRankingUseCase;
 import com.sprint.deokhugam.dashboard.book.domain.PopularBook;
-import com.sprint.deokhugam.dashboard.book.domain.RankingPeriod;
 import com.sprint.deokhugam.dashboard.review.adapter.persistence.PopularReviewJpaRepository;
 import com.sprint.deokhugam.dashboard.review.application.provided.PopularReviewUseCase;
 import com.sprint.deokhugam.dashboard.review.domain.PopularReview;
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
 import com.sprint.deokhugam.review.adapter.persistence.ReviewJpaRepository;
 import com.sprint.deokhugam.review.adapter.persistence.ReviewLikeJpaRepository;
 import com.sprint.deokhugam.review.domain.Review;
@@ -103,7 +102,7 @@ class DashboardBookCacheIntegrationTest {
             likes.save(ReviewLike.init(review, user));
             popularBooks.save(PopularBook.create(book, RankingPeriod.ALL_TIME, today, 1, 5, i));
             popularReviews.save(
-                PopularReview.create(review.getId(), PopularReviewPeriod.ALL_TIME, i, 1, 0));
+                PopularReview.create(review.getId(), RankingPeriod.ALL_TIME, i, 1, 0));
             if (i == 1) {
               bookId = book.getId();
               popularBooks.save(
@@ -235,7 +234,7 @@ class DashboardBookCacheIntegrationTest {
     transaction.executeWithoutResult(
         status -> {
           bookRanking.calculateRankings(RankingPeriod.ALL_TIME, today.plusDays(1));
-          reviewRanking.aggregatePopularReviews(PopularReviewPeriod.ALL_TIME, today.plusDays(1));
+          reviewRanking.aggregatePopularReviews(RankingPeriod.ALL_TIME, today.plusDays(1));
           assertThat(redis.opsForValue().get(bookKey)).isEqualTo("old");
           assertThat(redis.opsForValue().get(reviewKey)).isEqualTo("old");
         });
@@ -245,7 +244,7 @@ class DashboardBookCacheIntegrationTest {
         .isZero();
     assertWarm(bookKey);
     assertWarm(reviewKey);
-    for (var period : com.sprint.deokhugam.user.domain.ranking.RankingPeriod.values()) {
+    for (var period : RankingPeriod.values()) {
       assertWarm(userPrefix + period + ":DESC:20");
     }
   }

@@ -3,13 +3,13 @@ package com.sprint.deokhugam.user.application.required;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.support.IntegrationTestcontainersConfig;
 import com.sprint.deokhugam.user.application.dto.query.PowerUserSearchCond;
 import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
 import com.sprint.deokhugam.user.domain.User;
 import com.sprint.deokhugam.user.domain.ranking.Period.AllTime;
-import com.sprint.deokhugam.user.domain.ranking.RankingPeriod;
 import com.sprint.deokhugam.user.domain.ranking.UserActivityMetrics;
 import com.sprint.deokhugam.user.domain.ranking.UserRankingStats;
 import jakarta.persistence.EntityManager;
