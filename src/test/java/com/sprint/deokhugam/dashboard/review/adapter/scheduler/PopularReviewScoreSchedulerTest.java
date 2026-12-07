@@ -26,7 +26,7 @@ public class PopularReviewScoreSchedulerTest {
         batchRunner,
         popularReviewUseCase,
         new BatchJobProperties(
-            v2Enabled, 500, 3, 10, Duration.ofMinutes(10), Duration.ofSeconds(30)));
+            v2Enabled, 500, 50, 3, 10, Duration.ofMinutes(10), Duration.ofSeconds(30)));
   }
 
   @Test

@@ -1,12 +1,16 @@
 package com.sprint.deokhugam.user.domain.ranking;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.sprint.deokhugam.common.exception.BusinessException;
+import com.sprint.deokhugam.common.exception.CommonErrorCode;
 import com.sprint.deokhugam.user.domain.ranking.Period.*;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-/** 정상 마감과 달력 경계 검증. 보류 중인 누락일 복구와 당일 마감 정책은 고정하지 않는다. */
 class UserRankingStatsTest {
   private static final UserActivityMetrics METRICS = new UserActivityMetrics(1, 2, 3, 4);
 
@@ -94,5 +98,42 @@ class UserRankingStatsTest {
     assertThat(closed.published().monthly().month()).isEqualTo(LocalDate.of(2026, 12, 1));
     assertThat(closed.current().monthly().month()).isEqualTo(LocalDate.of(2027, 1, 1));
     assertThat(closed.current().daily().date()).isEqualTo(LocalDate.of(2027, 1, 1));
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "2026-11-04, 2",
+    "2026-11-06, 3",
+    "2026-11-01, 7",
+    "2026-10-30, 3",
+    "2026-12-29, 7",
+    "2026-06-01, 15"
+  })
+  void 누락_기간을_한번에_마감하면_매일_마감한_결과와_같다(LocalDate start, int elapsed) {
+    UserRankingStats original = accumulated(start).close(start);
+    LocalDate today = start.plusDays(elapsed);
+
+    UserRankingStats sequential = original;
+    for (int day = 1; day <= elapsed; day++) {
+      sequential = sequential.close(start.plusDays(day));
+    }
+
+    UserRankingStats caughtUp = original.close(today);
+    assertThat(caughtUp).isEqualTo(sequential);
+    assertThat(caughtUp.published().daily())
+        .isEqualTo(new Daily(today.minusDays(1), UserActivityMetrics.EMPTY));
+    assertThat(caughtUp.published().allTime().metrics()).isEqualTo(METRICS);
+    assertThat(caughtUp.close(today)).isSameAs(caughtUp);
+  }
+
+  @Test
+  void 최종_공개일보다_과거로_마감하면_거부한다() {
+    LocalDate today = LocalDate.of(2026, 11, 5);
+    UserRankingStats stats = accumulated(today.minusDays(1)).close(today);
+
+    assertThatThrownBy(() -> stats.close(today.minusDays(1)))
+        .isInstanceOf(BusinessException.class)
+        .extracting("errorCode")
+        .isEqualTo(CommonErrorCode.INVALID_INPUT);
   }
 }
