@@ -119,17 +119,32 @@ public record UserRankingStats(
         return this;
       }
     }
-    UserRankingStats result = closeDaily(today);
-
-    if (today.getDayOfWeek() == DayOfWeek.MONDAY) {
-      result = result.closeWeekly(today);
+    LocalDate day = current.daily().date();
+    if (day.isAfter(today)) {
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     }
-    if (today.getDayOfMonth() == 1) {
-      result = result.closeMonthly(today);
+    UserRankingStats result = this;
+    if (day.isBefore(today)) {
+      day = day.plusDays(1);
     }
+    while (day.isBefore(today)) {
+      result = result.closeDay(day);
+      day = day.plusDays(1);
+    }
+    result = result.closeDay(today);
 
     PeriodStats nextPublished = result.published().withPeriod(result.current().allTime());
-
     return new UserRankingStats(result.current(), nextPublished, today);
+  }
+
+  private UserRankingStats closeDay(LocalDate day) {
+    UserRankingStats result = closeDaily(day);
+    if (day.getDayOfWeek() == DayOfWeek.MONDAY) {
+      result = result.closeWeekly(day);
+    }
+    if (day.getDayOfMonth() == 1) {
+      result = result.closeMonthly(day);
+    }
+    return result;
   }
 }

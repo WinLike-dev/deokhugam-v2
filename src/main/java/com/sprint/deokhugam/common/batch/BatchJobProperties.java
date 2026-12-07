@@ -7,6 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record BatchJobProperties(
     boolean v2Enabled,
     int chunkSize,
+    int purgeChunkSize,
     int retryLimit,
     int skipLimit,
     Duration scheduleLockLease,

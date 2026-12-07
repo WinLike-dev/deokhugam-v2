@@ -79,10 +79,14 @@ app:
     redisson:
       wait-time: 5s
       lease-time: -1ms
-  # 인기 도서·인기 리뷰 Spring Batch 잡. false면 v1.0 방식(전건 조회 후 메모리 정렬)으로 돌린다
+  retention:
+    withdrawn-user: ${RETENTION_WITHDRAWN_USER:7d}
+    confirmed-notification: ${RETENTION_CONFIRMED_NOTIFICATION:7d}
+  # false면 순위 스케줄러를 기존 경로로 돌린다
   batch:
     v2-enabled: ${BATCH_V2_ENABLED:true}
     chunk-size: 500
+    purge-chunk-size: 50
     retry-limit: 3
     skip-limit: 10
     # 스케줄 락: 잡보다 길게 잡고, 실행이 빨리 끝나도 최소 유지 시간 동안은 다른 인스턴스가 같은 회차를 돌지 않는다

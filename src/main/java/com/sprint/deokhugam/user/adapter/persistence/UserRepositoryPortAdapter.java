@@ -40,6 +40,11 @@ public class UserRepositoryPortAdapter implements UserRepositoryPort {
     return userJpaRepository.findById(userId);
   }
 
+  @Override
+  public void lockRankingUsers(UUID actorId, UUID authorId) {
+    userJpaRepository.lockRankingUsers(actorId, authorId);
+  }
+
   /*
    * 물리 삭제시 한 번에 전부 삭제할지 나눠서 할지 논의해봐야할듯.
    * */

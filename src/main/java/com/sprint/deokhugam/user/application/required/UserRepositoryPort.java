@@ -20,6 +20,8 @@ public interface UserRepositoryPort {
 
   Optional<User> findById(UUID userId);
 
+  void lockRankingUsers(UUID actorId, UUID authorId);
+
   List<UUID> findCleanupIds(Instant cutoff, int limit);
 
   void remove(UUID userId);
