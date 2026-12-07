@@ -100,6 +100,8 @@ public class UserCommandService implements UserCommand, UserActivityCommand {
 
     LocalDate occurredOn = event.occurredAt().atZone(SEOUL).toLocalDate();
 
+    // 마감과 활동 누적이 같은 통계를 덮어쓰지 않도록 ID 순서로 잠근다
+    userRepositoryPort.lockRankingUsers(event.actorId(), event.authorId());
     switch (event) {
       case ActivityEvent.LikeAdded e -> {
         LocalDate reviewCreatedOn = e.reviewCreatedAt().atZone(SEOUL).toLocalDate();
@@ -142,6 +144,7 @@ public class UserCommandService implements UserCommand, UserActivityCommand {
   @Override
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public void closeRanking(UUID userId, LocalDate date) {
+    userRepositoryPort.lockRankingUsers(userId, userId);
     User user =
         userRepositoryPort
             .findById(userId)

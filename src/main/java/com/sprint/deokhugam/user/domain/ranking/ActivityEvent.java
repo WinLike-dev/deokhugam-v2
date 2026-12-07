@@ -9,6 +9,8 @@ public sealed interface ActivityEvent permits ActivityEvent.LikeAdded, ActivityE
 
   UUID actorId();
 
+  UUID authorId();
+
   Instant occurredAt();
 
   static ActivityEvent LikeAdded(

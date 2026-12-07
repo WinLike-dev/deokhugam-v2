@@ -213,3 +213,154 @@ generic plan은 인기 도서 MONTHLY에서 1.9배 느렸고 나머지는 비슷
 
 4. 응답의 `readCount`, `writeCount`, `skipCount`와 `/actuator/prometheus`의 `deokhugam_batch_*`, `batch_job_execution`·`batch_step_execution`을 확인한다.
 5. v1.0 경로와 비교하려면 `BATCH_V2_ENABLED=false`로 실행한다. 이 경우 자정 스케줄러만 v1.0 경로를 쓴다.
+
+## 2. 파워 유저 마감·탈퇴 회원·만료 알림 정리 배치
+
+### 측정 조건
+
+섹션 1과 같은 장비·버전(2026-12-08 KST, Apple M2 macOS 26.5.1, Java 21.0.13.1, PostgreSQL 15.20, Redis 7.4.12)에서 측정했다. 시드는 `large`이고 여기에 측정용 데이터를 더했다.
+
+| 대상 | 값 |
+| --- | ---: |
+| 활성 사용자(마감 대상, 어제 기준으로 초기화) | 49,000 |
+| 탈퇴 만료 사용자 | 1,000 |
+| 만료 확인 알림(10일 전 확인) | 10,000 |
+| 누락 복구용 3일 경과 사용자 | 100 |
+
+Before는 이 변경 전 `UserRankingScheduler`·`UserBatchConfig`·`NotificationScheduler` 경로, After는 이 변경을 적용한 앱이다. 힙·GC 측정 방법은 섹션 1과 같다(`System.gc()` 후 기준 힙, 실행 중 10ms 간격 최댓값, 종료 후 `jvm_gc_pause_seconds` 증가분).
+
+| 대상 | Before | After |
+| --- | --- | --- |
+| 파워 유저 마감 | `UserRankingScheduler`가 사용자마다 `closeRanking`을 `REQUIRES_NEW`로 호출 | `powerUserCloseJob` Keyset Paging Step(chunk 500) |
+| 탈퇴 회원 정리 | `UserBatchConfig`가 `ListItemReader`로 20건씩 조회 | `accountPurgeJob` Keyset Paging + Chunk |
+| 만료 알림 정리 | `NotificationScheduler`가 `NotificationCleaner.deleteConfirmed` 단일 `DELETE` | `notificationCleanupJob` Keyset Paging Step(chunk 500) |
+
+### Before
+
+파워 유저 마감(`powerUserCloseJob`, 49,000명)
+
+| 항목 | 값 |
+| --- | ---: |
+| 실행 시간 | 52,645.8ms |
+| 트랜잭션 | 49,005 |
+| 힙 | 65.5 → 216.6 MiB |
+| GC | 23회 / 40ms |
+| 3일 누락 사용자 100명 | `INVALID_INPUT` 전량 실패(`pending=100`) |
+
+- 사용자마다 `REQUIRES_NEW` 트랜잭션을 열어 N+1로 마감한다. 49,000명이면 트랜잭션이 49,005건이다.
+- 하루치만 마감하는 `closeRanking`은 3일 이상 누락된 사용자에서 `INVALID_INPUT`으로 실패하고, 실패한 사용자는 다음 회차에도 그대로 남는다.
+
+탈퇴 회원 정리(`accountPurgeJob`, 만료 1,000명)
+
+| 항목 | 값 |
+| --- | ---: |
+| 1회 실행 시간 | 314.2ms |
+| 삭제 | 20건(`pending=980`) |
+| 예외 주입 | writer 내부 catch로 삼켜 `{status=COMPLETED, write_count=20, write_skip_count=0}` |
+
+- `limit 20`인 `ListItemReader`와 `5m` 하드코딩. 1회 실행으로 20건만 지우고 980건이 남는다.
+- 개별 삭제가 실패해도 writer가 예외를 삼켜 `skip=0`인 `COMPLETED`로 오판한다.
+
+만료 알림 정리(`notificationCleanupJob`, 만료 확인 알림 10,000건)
+
+| 항목 | 값 |
+| --- | ---: |
+| 실행 시간 | 29.8ms |
+| 트랜잭션 | 1 |
+| 메타데이터·청크·재시작·스케줄 락 | 없음(단일 `DELETE`) |
+
+- `5m` 하드코딩 단일 `DELETE`라 한 문장이 10,000행을 지우는 동안 락을 계속 쥔다. 실행 기록을 남기지 않아 실패 여부와 재시작 지점을 알 수 없다.
+
+### 변경
+
+- 세 잡 모두 Keyset Paging Reader로 `id > :lastId order by id limit :pageSize`만 읽고, `for update`/`for no key update`로 청크 트랜잭션 안에서 대상 행만 잠근다.
+- 파워 유저 마감은 `UserRankingStats.close(targetDate)`가 누락한 날을 하루씩 따라잡아 한 번에 공개한다.
+- 탈퇴 회원 정리·만료 알림 정리는 `app.retention.withdrawn-user=7d`(`RETENTION_WITHDRAWN_USER`), `app.retention.confirmed-notification=7d`(`RETENTION_CONFIRMED_NOTIFICATION`)로 기준 시각을 계산한다.
+- 청크 크기는 `app.batch.chunk-size=500`, 탈퇴 회원 정리는 `app.batch.purge-chunk-size=50`이다.
+- 삭제 실패는 삼키지 않는다. 탈퇴 회원 정리는 `BusinessException`을 최대 10건까지 건너뛰고, 만료 알림 정리는 `DataIntegrityViolationException`을 건너뛴다. 건너뛴 건수는 `deokhugam_batch_items_total{type="skip"}`에 남는다.
+- 파워 유저 마감은 `COMPLETED`일 때 파워 유저 캐시를 지우고 네 기간 첫 페이지를 다시 채운다.
+- 세 잡의 스케줄러는 `BatchScheduleLock`(Redisson `lock:batch:{jobName}`)을 잡은 인스턴스에서만 실행하고, 관리자 API는 `POST /api/admin/batches/{jobName}/run`(ADMIN)이다.
+
+### After
+
+단위는 ms와 MiB다.
+
+| 잡 | 항목 | Before | After |
+| --- | --- | ---: | ---: |
+| 파워 유저 마감 | 실행 시간 | 52,645.8 | 3,571.7 |
+| 파워 유저 마감 | 트랜잭션 | 49,005 | 119(`commit_count=98`) |
+| 파워 유저 마감 | read / write | - | 49,000 / 49,000 |
+| 파워 유저 마감 | skip | - | 0 |
+| 파워 유저 마감 | 힙 | 65.5 → 216.6 | 64.9 → 214.9 |
+| 파워 유저 마감 | GC | 23회 / 40ms | 14회 / 22ms |
+| 파워 유저 마감 | 3일 누락 100명 | `INVALID_INPUT`, `pending=100` | `COMPLETED`, `pending=0` |
+| 탈퇴 회원 정리 | 실행 시간 | 314.2 | 2,066.9 |
+| 탈퇴 회원 정리 | 삭제 | 20(`pending=980`) | 1,000(`pending=0`) |
+| 탈퇴 회원 정리 | 트랜잭션 | - | 38(`commit_count=21`) |
+| 탈퇴 회원 정리 | read / write | - | 1,000 / 1,000 |
+| 탈퇴 회원 정리 | skip | - | 0 |
+| 탈퇴 회원 정리 | 힙 | - | 69.6 → 156.6 |
+| 탈퇴 회원 정리 | GC | - | 0회 |
+| 만료 알림 정리 | 실행 시간 | 29.8 | 198.2 |
+| 만료 알림 정리 | 트랜잭션 | 1 | 37(`commit_count=20`) |
+| 만료 알림 정리 | read / write | - | 10,000 / 10,000 |
+| 만료 알림 정리 | skip | - | 0 |
+| 만료 알림 정리 | 힙 | - | 70.4 → 122.4 |
+| 만료 알림 정리 | GC | - | 0회 |
+
+- 파워 유저 마감은 52,645.8→3,571.7ms로 14.7배 줄었다. 사용자마다 열던 트랜잭션이 49,005→119건으로 줄어든 것이 대부분이다.
+- 3일 이상 누락된 100명도 `COMPLETED`로 따라잡아 `pending=0`이 됐다. Before는 같은 100명이 매번 `INVALID_INPUT`으로 남았다.
+- 탈퇴 회원 정리는 1회 실행에 1,000명을 전량 지웠다. 20건 한도로 49회 돌려야 하던 작업이 한 번에 끝난다. 대신 실행 시간은 314.2→2,066.9ms로 늘었다. 1,000명의 연관 데이터(리뷰·좋아요·댓글·알림·소셜 계정·Redis 세션)를 실제로 지우기 때문이다.
+- 만료 알림 정리는 29.8→198.2ms로 느려졌다. 10,000행 단일 `DELETE` 대신 500행씩 20청크로 나눠 지우고 청크마다 메타데이터를 기록한다. 대량 삭제에서 락 점유 시간을 분산하고 재시작·관측성을 얻는 대가다.
+
+### 중간 청크 실패와 재시작
+
+49,000명을 대상으로 2번째 청크 쓰기 시점에 DB 예외를 주입하고, 같은 `JobParameters`(`targetDate`, `runId`)로 재시작했다.
+
+| 실행 | execution_id | instance_id | status | commit_count | rollback_count | read_count | write_count | 감사 반영 |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1차 | 7 | 7 | FAILED | 1 | 1 | 1,000 | 500 | 500 |
+| 재시작 | 8 | 7 | COMPLETED | 97 | 0 | 48,500 | 48,500 | 누적 49,000 |
+
+- 1차 실행은 1번째 청크 500건을 커밋한 뒤 2번째 청크에서 `FAILED`로 끝났다. `ExecutionContext` 체크포인트 `02b5ebba-66af-1c9d-98bc-6fb1fbc2ce3f`가 저장되고 DB 감사에는 500건만 남았다.
+- 재시작은 `sameParams=true`로 같은 `instance_id=7`에서 체크포인트 이후부터 이어 실행했다. 누적 감사 `{updates=49,000, users=49,000}`으로 누락 0건, 중복 0건이다.
+
+### Prometheus
+
+`deokhugam_batch_items_total{job,step,type=read|write|skip}`과 `deokhugam_batch_job_duration_seconds{job,status}`로 노출된다. 1회 실행 기준이다.
+
+| 지표 | powerUserCloseJob | accountPurgeJob | notificationCleanupJob |
+| --- | ---: | ---: | ---: |
+| `deokhugam_batch_items_total{type="read"}` | 49,000 | 1,000 | 10,000 |
+| `deokhugam_batch_items_total{type="write"}` | 49,000 | 1,000 | 10,000 |
+| `deokhugam_batch_items_total{type="skip"}` | 0 | 0 | 0 |
+
+### 남은 문제
+
+- 만료 알림 정리는 단일 벌크 삭제보다 느리다(29.8→198.2ms). 대상이 적을 때는 청크·메타데이터 오버헤드가 더 크다.
+- 탈퇴 회원 정리는 사용자마다 연관 데이터를 순서대로 지운다. 한 사용자의 삭제가 실패하면 그 사용자만 건너뛰고 나머지를 처리하지만, 실패한 사용자는 다음 회차에 다시 시도된다.
+- 파워 유저 마감의 `ExecutionContext` 체크포인트는 `lastProcessedId`(마지막으로 커밋한 사용자 id) 하나다. 청크 안에서 실패한 항목은 재시작 때 다시 읽는다.
+
+### 재현
+
+1. [성능 측정 기준](00-methodology.md)의 흐름으로 PostgreSQL과 Redis를 실행하고 `./perf/seed/run-seed.sh large`로 시드를 적재한다.
+2. 활성 사용자를 어제 기준으로 초기화하고, 탈퇴 만료 사용자 1,000명·만료 확인 알림 10,000건·3일 경과 사용자 100명을 준비한다.
+3. `./gradlew --no-daemon bootJar` 후 앱을 실행한다.
+
+   ```sh
+   java -Xms1g -Xmx1g -jar build/libs/deokhugam-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
+   ```
+
+4. 관리자 토큰으로 세 잡을 실행한다.
+
+   ```sh
+   curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+     "http://localhost:8080/api/admin/batches/powerUserCloseJob/run?targetDate=2026-12-08"
+   curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+     "http://localhost:8080/api/admin/batches/accountPurgeJob/run"
+   curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+     "http://localhost:8080/api/admin/batches/notificationCleanupJob/run"
+   ```
+
+5. 재시작은 2번째 청크 쓰기에서 예외를 주입해 `FAILED`로 끝낸 뒤, 같은 `targetDate`와 `runId`로 다시 호출해 확인한다.
+6. 응답의 `readCount`, `writeCount`, `skipCount`와 `/actuator/prometheus`의 `deokhugam_batch_*`, `batch_job_execution`·`batch_step_execution`·`batch_step_execution_context`를 확인한다.

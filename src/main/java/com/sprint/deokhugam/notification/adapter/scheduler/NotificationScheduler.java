@@ -1,8 +1,8 @@
 package com.sprint.deokhugam.notification.adapter.scheduler;
 
-import com.sprint.deokhugam.notification.application.provided.command.NotificationCleaner;
-import java.time.Duration;
+import com.sprint.deokhugam.common.batch.MaintenanceBatchRunner;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -11,11 +11,12 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class NotificationScheduler {
 
-  private final NotificationCleaner notificationCleaner;
+  private final MaintenanceBatchRunner batchRunner;
 
   @Scheduled(cron = "0 0 * * * *", zone = "Asia/Seoul")
   public void scheduledDelete() {
-    Instant cutoff = Instant.now().minus(Duration.ofMinutes(5));
-    notificationCleaner.deleteConfirmed(cutoff);
+    batchRunner.cleanupScheduled(
+        MaintenanceBatchRunner.NOTIFICATION_CLEANUP_JOB,
+        Instant.now().truncatedTo(ChronoUnit.HOURS));
   }
 }

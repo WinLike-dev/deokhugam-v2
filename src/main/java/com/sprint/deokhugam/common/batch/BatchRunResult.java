@@ -15,10 +15,11 @@ public record BatchRunResult(
     String exitCode,
     long readCount,
     long writeCount,
-    long skipCount) {
+    long skipCount,
+    String cutoff) {
 
   static BatchRunResult of(
-      JobExecution execution, RankingPeriod period, LocalDate baseDate, long runId) {
+      JobExecution execution, RankingPeriod period, LocalDate baseDate, Long runId, String cutoff) {
     long read = 0;
     long write = 0;
     long skip = 0;
@@ -37,6 +38,7 @@ public record BatchRunResult(
         execution.getExitStatus().getExitCode(),
         read,
         write,
-        skip);
+        skip,
+        cutoff);
   }
 }

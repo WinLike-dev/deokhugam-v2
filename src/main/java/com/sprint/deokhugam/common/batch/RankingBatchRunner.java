@@ -87,7 +87,7 @@ public class RankingBatchRunner {
             .toJobParameters();
     try {
       return BatchRunResult.of(
-          jobOperator.start(jobs.get(jobName), parameters), period, baseDate, runId);
+          jobOperator.start(jobs.get(jobName), parameters), period, baseDate, runId, null);
     } catch (JobInstanceAlreadyCompleteException e) {
       throw new BusinessException(
           CommonErrorCode.CONFLICT, "이미 완료된 실행입니다. 새 runId로 실행하세요. runId=" + runId, e);
