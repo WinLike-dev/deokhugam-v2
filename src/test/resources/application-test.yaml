@@ -31,6 +31,9 @@ aws:
     bucket: test-bucket
 
 app:
+  # 테스트 기본 검색 엔진은 QueryDSL. ES 통합 테스트만 프로퍼티로 elasticsearch를 켠다
+  search:
+    engine: querydsl
   security:
     permit-prometheus: true
     jwt:
