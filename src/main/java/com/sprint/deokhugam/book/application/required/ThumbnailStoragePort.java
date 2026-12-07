@@ -8,4 +8,7 @@ public interface ThumbnailStoragePort {
 
   // 실패해도 예외 없이 로그만 남긴다
   void delete(String key);
+
+  // 실패를 호출자에 넘겨 재시도할 수 있게 한다.
+  void deleteOrThrow(String key);
 }

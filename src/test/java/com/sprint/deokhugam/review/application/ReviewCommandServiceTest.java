@@ -17,6 +17,7 @@ import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.comment.application.CommentCommandService;
 import com.sprint.deokhugam.comment.application.provided.CommentUseCase;
 import com.sprint.deokhugam.common.exception.BusinessException;
+import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
 import com.sprint.deokhugam.review.application.dto.req.CreateReviewCommand;
 import com.sprint.deokhugam.review.application.dto.res.ReviewResponse;
 import com.sprint.deokhugam.review.application.required.ReviewLikeQueryPort;
@@ -35,7 +36,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
-import org.springframework.context.ApplicationEventPublisher;
 
 // 단위테스트 용
 @Slf4j
@@ -60,7 +60,10 @@ class ReviewCommandServiceTest {
     reviewLikeRepositoryPort = mock(ReviewLikeRepositoryPort.class);
     reviewCleanupService =
         new ReviewCleanupService(
-            reviewRepositoryPort, reviewLikeRepositoryPort, commentCommandService);
+            reviewRepositoryPort,
+            reviewLikeRepositoryPort,
+            commentCommandService,
+            mock(DomainEventPublisher.class));
 
     BookFinder bookFinder = mock(BookFinder.class);
     UserFinder userFinder = mock(UserFinder.class);
@@ -74,7 +77,7 @@ class ReviewCommandServiceTest {
             bookReviewStatsCommand,
             bookFinder,
             userFinder,
-            mock(ApplicationEventPublisher.class),
+            mock(DomainEventPublisher.class),
             LockTestSupport.pessimistic());
 
     userId = UUID.randomUUID();
@@ -86,13 +89,20 @@ class ReviewCommandServiceTest {
     when(userFinder.findByIdOrThrow(userId)).thenReturn(user);
     when(bookFinder.findById(bookId)).thenReturn(book);
     review = Review.create(5, "굳", user, book);
+    org.springframework.test.util.ReflectionTestUtils.setField(review, "id", UUID.randomUUID());
   }
 
   @Test
   void 리뷰저장_호출확인() {
     // given
     when(reviewRepositoryPort.save(any(Review.class)))
-        .thenAnswer(invocation -> invocation.getArgument(0));
+        .thenAnswer(
+            invocation -> {
+              Review saved = invocation.getArgument(0);
+              org.springframework.test.util.ReflectionTestUtils.setField(
+                  saved, "id", UUID.randomUUID());
+              return saved;
+            });
 
     // when
     ReviewResponse savedReview =

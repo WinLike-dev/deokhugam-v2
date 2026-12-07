@@ -9,6 +9,7 @@ import static org.mockito.BDDMockito.willDoNothing;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.sprint.deokhugam.comment.application.dto.CommentCreateRequest;
@@ -21,15 +22,18 @@ import com.sprint.deokhugam.comment.domain.exception.CommentErrorCode;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
 import com.sprint.deokhugam.common.lock.LockMetrics;
+import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
+import com.sprint.deokhugam.common.outbox.EventTopics;
 import com.sprint.deokhugam.notification.domain.NotifyEvent;
 import com.sprint.deokhugam.review.application.provided.command.ReviewCommand;
 import com.sprint.deokhugam.review.application.provided.query.ReviewFinder;
 import com.sprint.deokhugam.review.domain.Review;
+import com.sprint.deokhugam.review.domain.ReviewEvent;
 import com.sprint.deokhugam.review.domain.exception.ReviewErrorCode;
 import com.sprint.deokhugam.user.application.provided.query.UserFinder;
 import com.sprint.deokhugam.user.domain.User;
 import com.sprint.deokhugam.user.domain.exception.UserErrorCode;
-import com.sprint.deokhugam.user.domain.ranking.ActivityEvent;
+import com.sprint.deokhugam.user.domain.ranking.UserActivityEvent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Optional;
@@ -42,7 +46,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 public class CommentApplicationServiceTest {
@@ -54,7 +57,7 @@ public class CommentApplicationServiceTest {
   @Mock private ReviewCommand reviewCommand;
   @Mock private Review review;
   @Mock private User user;
-  @Mock private ApplicationEventPublisher eventPublisher;
+  @Mock private DomainEventPublisher eventPublisher;
   @Spy private LockMetrics lockMetrics = new LockMetrics(new SimpleMeterRegistry());
 
   @InjectMocks private CommentApplicationService commentApplicationService;
@@ -81,6 +84,7 @@ public class CommentApplicationServiceTest {
     given(review.getId()).willReturn(reviewId);
     given(userFinder.findByIdOrThrow(userId)).willReturn(user);
     given(review.getUser()).willReturn(user);
+    given(user.getId()).willReturn(userId);
 
     Comment comment = Comment.create(review, user, createRequest.content());
     given(commentCommand.createComment(any(Comment.class))).willReturn(comment);
@@ -93,8 +97,30 @@ public class CommentApplicationServiceTest {
     assertThat(result.content()).isEqualTo("testCreateContent");
     verify(commentCommand).createComment(any(Comment.class));
     verify(reviewCommand).increaseReviewCommentCount(reviewId);
-    verify(eventPublisher).publishEvent(any(NotifyEvent.class));
-    verify(eventPublisher).publishEvent(any(ActivityEvent.class));
+    verify(eventPublisher)
+        .publish(
+            eq(EventTopics.REVIEW),
+            eq(reviewId.toString()),
+            eq(ReviewEvent.STATS_UPDATED),
+            any(),
+            eq(reviewId.toString()),
+            any(ReviewEvent.class));
+    verify(eventPublisher)
+        .publish(
+            eq(EventTopics.NOTIFICATION),
+            eq(userId.toString()),
+            eq(NotifyEvent.COMMENT),
+            any(),
+            eq(reviewId.toString()),
+            any(NotifyEvent.class));
+    verify(eventPublisher, times(2))
+        .publish(
+            eq(EventTopics.USER_ACTIVITY),
+            eq(userId.toString()),
+            eq("USER_ACTIVITY"),
+            any(),
+            eq(userId.toString()),
+            any(UserActivityEvent.class));
   }
 
   @Test

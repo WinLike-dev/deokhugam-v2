@@ -38,6 +38,11 @@ public class FakeThumbnailStoragePort implements ThumbnailStoragePort {
 
   @Override
   public void delete(String key) {
+    deleteOrThrow(key);
+  }
+
+  @Override
+  public void deleteOrThrow(String key) {
     deletedKeys.add(key);
   }
 }

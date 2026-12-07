@@ -20,6 +20,9 @@ public interface UserRepositoryPort {
 
   Optional<User> findById(UUID userId);
 
+  // 점수 반영은 대상 User를 잠그고 조회해 배치 마감·리밸런싱과 경합해도 덮어쓰지 않게 한다
+  Optional<User> findByIdForUpdate(UUID userId);
+
   void lockRankingUsers(UUID actorId, UUID authorId);
 
   List<UUID> findCleanupIds(Instant cutoff, int limit);

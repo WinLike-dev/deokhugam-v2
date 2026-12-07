@@ -8,6 +8,8 @@ import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.lock.LockContext;
 import com.sprint.deokhugam.common.lock.LockResource;
 import com.sprint.deokhugam.common.lock.LockTemplate;
+import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
+import com.sprint.deokhugam.common.outbox.EventTopics;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.notification.domain.NotifyEvent;
 import com.sprint.deokhugam.review.application.dto.req.CreateReviewCommand;
@@ -19,19 +21,20 @@ import com.sprint.deokhugam.review.application.required.ReviewLikeRepositoryPort
 import com.sprint.deokhugam.review.application.required.ReviewQueryPort;
 import com.sprint.deokhugam.review.application.required.ReviewRepositoryPort;
 import com.sprint.deokhugam.review.domain.Review;
+import com.sprint.deokhugam.review.domain.ReviewEvent;
 import com.sprint.deokhugam.review.domain.ReviewLike;
 import com.sprint.deokhugam.review.domain.exception.ReviewErrorCode;
 import com.sprint.deokhugam.user.application.provided.query.UserFinder;
 import com.sprint.deokhugam.user.domain.Role;
 import com.sprint.deokhugam.user.domain.User;
-import com.sprint.deokhugam.user.domain.ranking.ActivityEvent;
+import com.sprint.deokhugam.user.domain.ranking.UserActivityEvent;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,7 +55,7 @@ public class ReviewApplicationService implements ReviewUseCase {
   private final BookFinder bookFinder;
   private final UserFinder userFinder;
 
-  private final ApplicationEventPublisher eventPublisher;
+  private final DomainEventPublisher eventPublisher;
   private final LockTemplate lockTemplate;
 
   @Override
@@ -74,6 +77,7 @@ public class ReviewApplicationService implements ReviewUseCase {
               reviewRepositoryPort.save(
                   Review.create(command.rating(), command.content(), user, book));
           bookReviewStatsCommand.addReview(book, saved.getRating());
+          publishReview(ReviewEvent.created(saved.getId()));
 
           return ReviewResponse.of(saved, false);
         });
@@ -106,6 +110,7 @@ public class ReviewApplicationService implements ReviewUseCase {
           int oldRating = review.getRating();
           review.updateContentAndRating(newContent, newRating);
           bookReviewStatsCommand.changeReviewRating(review.getBook(), oldRating, newRating);
+          publishReview(ReviewEvent.updated(review.getId()));
 
           boolean likedByMe = reviewLikeQueryPort.isLikedBy(reviewId, userId);
 
@@ -136,7 +141,7 @@ public class ReviewApplicationService implements ReviewUseCase {
   }
 
   // 자기 리뷰에도 좋아요 표시 가능
-  // 이벤트는 LockTemplate이 연 트랜잭션이 커밋된 뒤 리스너가 처리한다
+  // 이벤트는 전달 모드에 따라 아웃박스에 적재되거나 커밋 뒤 리스너가 처리한다
   @Override
   public ReviewLikeResponse toggleLike(UUID reviewId, UUID requestUserId) {
     return lockTemplate.execute(
@@ -153,20 +158,28 @@ public class ReviewApplicationService implements ReviewUseCase {
               reviewLikeRepositoryPort.getByUserIdAndReviewId(requestUserId, reviewId);
 
           ReviewLike reviewLike = toggleOrCreateReviewLike(foundReviewLike, review, user);
+          UUID authorId = review.getUser().getId();
+          Instant now = Instant.now();
 
-          // 알림 생성
+          publishReview(ReviewEvent.statsUpdated(reviewId));
+
+          String action =
+              reviewLike.isLiked() ? UserActivityEvent.LIKE_ADDED : UserActivityEvent.LIKE_REMOVED;
+          // 취소는 좋아요를 켰던 기간의 지표만 차감한다.
+          Instant activityAt =
+              reviewLike.isLiked()
+                  ? now
+                  : Objects.requireNonNullElse(
+                      reviewLike.getUpdatedAt(), reviewLike.getCreatedAt());
+          publishActivity(
+              UserActivityEvent.ofActor(
+                  action, user.getId(), reviewId, review.getCreatedAt(), activityAt));
+          publishActivity(
+              UserActivityEvent.ofAuthor(
+                  action, authorId, user.getId(), reviewId, review.getCreatedAt(), activityAt));
+
           if (reviewLike.isLiked()) {
-            eventPublisher.publishEvent(
-                NotifyEvent.like(reviewId, review.getUser().getId(), user.getNickname()));
-
-            eventPublisher.publishEvent(
-                ActivityEvent.LikeAdded(
-                    UUID.randomUUID(),
-                    reviewId,
-                    review.getUser().getId(),
-                    user.getId(),
-                    review.getCreatedAt(),
-                    Instant.now()));
+            publishNotification(NotifyEvent.like(reviewId, authorId, user.getNickname()), authorId);
           }
 
           return ReviewLikeResponse.from(reviewLike);
@@ -190,7 +203,7 @@ public class ReviewApplicationService implements ReviewUseCase {
           review.softDelete();
           // 논리 삭제된 리뷰는 도서 집계에서 뺀다 (#42)
           bookReviewStatsCommand.removeReview(review.getBook(), review.getRating());
-          // 알람 호출한다 - 미구현
+          publishReview(ReviewEvent.softDeleted(reviewId));
           return null;
         });
   }
@@ -227,6 +240,7 @@ public class ReviewApplicationService implements ReviewUseCase {
           }
 
           reviewRepositoryPort.delete(review);
+          publishReview(ReviewEvent.hardDeleted(reviewId));
           return null;
         });
   }
@@ -274,5 +288,25 @@ public class ReviewApplicationService implements ReviewUseCase {
         response -> "rating".equals(condition.orderBy()) ? response.rating() : response.createdAt(),
         ReviewResponse::createdAt,
         totalElements);
+  }
+
+  private void publishReview(ReviewEvent event) {
+    String id = event.reviewId().toString();
+    eventPublisher.publish(EventTopics.REVIEW, id, event.eventType(), "review", id, event);
+  }
+
+  private void publishNotification(NotifyEvent event, UUID recipientId) {
+    eventPublisher.publish(
+        EventTopics.NOTIFICATION,
+        recipientId.toString(),
+        event.eventType(),
+        "review",
+        event.reviewId().toString(),
+        event);
+  }
+
+  private void publishActivity(UserActivityEvent event) {
+    String id = event.targetUserId().toString();
+    eventPublisher.publish(EventTopics.USER_ACTIVITY, id, "USER_ACTIVITY", "user", id, event);
   }
 }

@@ -29,7 +29,7 @@ public record UserActivityMetrics(
 
   public UserActivityMetrics changeReviewLikeCount(long count) {
     return new UserActivityMetrics(
-        reviewLikeCount + count,
+        Math.max(0, reviewLikeCount + count),
         reviewCommentCount,
         participatedLikeCount,
         participatedCommentCount);
@@ -38,7 +38,7 @@ public record UserActivityMetrics(
   public UserActivityMetrics changeReviewCommentCount(long count) {
     return new UserActivityMetrics(
         reviewLikeCount,
-        reviewCommentCount + count,
+        Math.max(0, reviewCommentCount + count),
         participatedLikeCount,
         participatedCommentCount);
   }
@@ -47,7 +47,7 @@ public record UserActivityMetrics(
     return new UserActivityMetrics(
         reviewLikeCount,
         reviewCommentCount,
-        participatedLikeCount + count,
+        Math.max(0, participatedLikeCount + count),
         participatedCommentCount);
   }
 
@@ -56,6 +56,6 @@ public record UserActivityMetrics(
         reviewLikeCount,
         reviewCommentCount,
         participatedLikeCount,
-        participatedCommentCount + count);
+        Math.max(0, participatedCommentCount + count));
   }
 }

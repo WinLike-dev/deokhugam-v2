@@ -4,6 +4,8 @@ import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.common.cache.CacheRegion;
 import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.cache.RedisLookAsideCache;
+import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
+import com.sprint.deokhugam.common.outbox.EventTopics;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.common.ranking.RankingRange;
@@ -23,7 +25,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort.Direction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +43,7 @@ public class PopularReviewApplicationService implements PopularReviewUseCase {
 
   private final PopularReviewSearchPort searchPort;
   private final PopularReviewPersistencePort persistencePort;
-  private final ApplicationEventPublisher eventPublisher;
+  private final DomainEventPublisher eventPublisher;
   private final RedisLookAsideCache cache;
   private final CacheTransactions cacheTransactions;
   private final CacheInvalidation cacheInvalidation;
@@ -105,8 +106,9 @@ public class PopularReviewApplicationService implements PopularReviewUseCase {
             .toList();
 
     for (PopularReview review : currentReviews) {
-      eventPublisher.publishEvent(
-          NotifyEvent.ranked(review.getReviewId(), period, review.getRank()));
+      NotifyEvent event = NotifyEvent.ranked(review.getReviewId(), period, review.getRank());
+      String id = review.getReviewId().toString();
+      eventPublisher.publish(EventTopics.NOTIFICATION, id, event.eventType(), "review", id, event);
     }
 
     persistencePort.replaceAll(period, rankings);

@@ -10,7 +10,7 @@ import com.sprint.deokhugam.user.application.provided.command.UserActivityComman
 import com.sprint.deokhugam.user.application.required.PasswordHasher;
 import com.sprint.deokhugam.user.application.required.UserRepositoryPort;
 import com.sprint.deokhugam.user.domain.User;
-import com.sprint.deokhugam.user.domain.ranking.ActivityEvent;
+import com.sprint.deokhugam.user.domain.ranking.UserActivityEvent;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.ZoneId;
@@ -39,7 +39,8 @@ class UserActivityEventListenerTest {
   private TransactionTemplate transaction;
   private User actor;
   private User author;
-  private ActivityEvent event;
+  private UserActivityEvent actorEvent;
+  private UserActivityEvent authorEvent;
 
   @BeforeEach
   void setUp() {
@@ -47,31 +48,34 @@ class UserActivityEventListenerTest {
     actor = UserTestFixtures.user(UUID.randomUUID());
     author = UserTestFixtures.user(UUID.randomUUID());
     var instant = UserTestFixtures.DATE.atTime(12, 0).atZone(ZoneId.of("Asia/Seoul")).toInstant();
-    event =
-        ActivityEvent.LikeAdded(
-            UUID.randomUUID(), UUID.randomUUID(), author.getId(), actor.getId(), instant, instant);
+    UUID reviewId = UUID.randomUUID();
+    actorEvent = UserActivityEvent.ofActor("LIKE_ADDED", actor.getId(), reviewId, instant, instant);
+    authorEvent =
+        UserActivityEvent.ofAuthor(
+            "LIKE_ADDED", author.getId(), actor.getId(), reviewId, instant, instant);
     transaction = new TransactionTemplate(transactionManager);
     transaction.setName("source-activity");
   }
 
   @Test
   void 원본_커밋_이후에_새_트랜잭션에서_통계를_반영한다() {
-    when(repository.findById(any()))
+    when(repository.findByIdForUpdate(any()))
         .thenAnswer(
             invocation -> {
               assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
               assertThat(TransactionSynchronizationManager.getCurrentTransactionName())
-                  .endsWith("UserCommandService.apply");
+                  .endsWith("ActivityEventListener.handle");
               UUID id = invocation.getArgument(0);
               return Optional.of(id.equals(actor.getId()) ? actor : author);
             });
     transaction.executeWithoutResult(
         status -> {
-          publisher.publishEvent(event);
+          publisher.publishEvent(actorEvent);
+          publisher.publishEvent(authorEvent);
           verifyNoInteractions(repository);
         });
-    verify(repository).findById(actor.getId());
-    verify(repository).findById(author.getId());
+    verify(repository).findByIdForUpdate(actor.getId());
+    verify(repository).findByIdForUpdate(author.getId());
     assertThat(actor.getRankingStats().current().allTime().metrics().participatedLikeCount())
         .isEqualTo(1);
     assertThat(author.getRankingStats().current().allTime().metrics().reviewLikeCount())
@@ -82,7 +86,7 @@ class UserActivityEventListenerTest {
   void 원본이_롤백되면_통계_리스너를_실행하지_않는다() {
     transaction.executeWithoutResult(
         status -> {
-          publisher.publishEvent(event);
+          publisher.publishEvent(actorEvent);
           status.setRollbackOnly();
         });
     verifyNoInteractions(repository);
@@ -90,7 +94,7 @@ class UserActivityEventListenerTest {
 
   @Test
   void 트랜잭션_없이_발행한_이벤트는_기본_설정에서_처리하지_않는다() {
-    publisher.publishEvent(event);
+    publisher.publishEvent(actorEvent);
     verifyNoInteractions(repository);
   }
 

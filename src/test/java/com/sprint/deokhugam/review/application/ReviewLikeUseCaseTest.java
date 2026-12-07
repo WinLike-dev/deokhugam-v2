@@ -3,7 +3,9 @@ package com.sprint.deokhugam.review.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -11,6 +13,8 @@ import static org.mockito.Mockito.when;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.lock.LockTemplate;
+import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
+import com.sprint.deokhugam.common.outbox.EventTopics;
 import com.sprint.deokhugam.notification.domain.NotifyEvent;
 import com.sprint.deokhugam.review.application.dto.res.ReviewLikeResponse;
 import com.sprint.deokhugam.review.application.required.ReviewLikeRepositoryPort;
@@ -23,11 +27,14 @@ import com.sprint.deokhugam.user.application.provided.query.UserFinder;
 import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
 import com.sprint.deokhugam.user.domain.User;
+import com.sprint.deokhugam.user.domain.ranking.UserActivityEvent;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -40,7 +47,7 @@ class ReviewLikeUseCaseTest {
   @Mock ReviewLikeRepositoryPort reviewLikeRepositoryPort;
   @Mock ReviewRepositoryPort reviewRepositoryPort;
   @Mock UserFinder userFinder;
-  @Mock org.springframework.context.ApplicationEventPublisher eventPublisher;
+  @Mock DomainEventPublisher eventPublisher;
 
   @Spy LockTemplate lockTemplate = LockTestSupport.pessimistic();
   @InjectMocks ReviewApplicationService reviewApplicationService;
@@ -82,13 +89,22 @@ class ReviewLikeUseCaseTest {
     assertThat(response.userId()).isEqualTo(userId);
     assertThat(review.getLikeCount()).isEqualTo(1);
     verify(reviewLikeRepositoryPort).save(any(ReviewLike.class));
-    verify(eventPublisher).publishEvent(NotifyEvent.like(reviewId, userId, user.getNickname()));
+    verify(eventPublisher)
+        .publish(
+            eq(EventTopics.NOTIFICATION),
+            eq(userId.toString()),
+            eq(NotifyEvent.LIKE),
+            any(),
+            eq(reviewId.toString()),
+            any(NotifyEvent.class));
   }
 
   @Test
   void 리뷰좋아요_토클확인_감소확인() {
     // given
     ReviewLike existing = ReviewLike.init(review, user);
+    Instant activatedAt = Instant.parse("2026-01-01T12:00:00Z");
+    ReflectionTestUtils.setField(existing, "updatedAt", activatedAt);
     review.increaseLikeCount();
 
     when(userFinder.findByIdOrThrow(userId)).thenReturn(user);
@@ -104,7 +120,23 @@ class ReviewLikeUseCaseTest {
     assertThat(existing.isLiked()).isFalse();
     assertThat(review.getLikeCount()).isZero();
     verify(reviewLikeRepositoryPort, never()).save(any(ReviewLike.class));
-    verifyNoInteractions(eventPublisher);
+    verify(eventPublisher, never())
+        .publish(eq(EventTopics.NOTIFICATION), any(), any(), any(), any(), any());
+    ArgumentCaptor<UserActivityEvent> events = ArgumentCaptor.forClass(UserActivityEvent.class);
+    verify(eventPublisher, times(2))
+        .publish(
+            eq(EventTopics.USER_ACTIVITY),
+            eq(userId.toString()),
+            any(),
+            eq("user"),
+            eq(userId.toString()),
+            events.capture());
+    assertThat(events.getAllValues())
+        .allSatisfy(
+            event -> {
+              assertThat(event.occurredAt()).isEqualTo(activatedAt);
+              assertThat(event.action()).isEqualTo(UserActivityEvent.LIKE_REMOVED);
+            });
   }
 
   @Test
@@ -125,7 +157,14 @@ class ReviewLikeUseCaseTest {
     assertThat(existing.isLiked()).isTrue();
     assertThat(review.getLikeCount()).isEqualTo(1);
     verify(reviewLikeRepositoryPort, never()).save(any(ReviewLike.class));
-    verify(eventPublisher).publishEvent(NotifyEvent.like(reviewId, userId, user.getNickname()));
+    verify(eventPublisher)
+        .publish(
+            eq(EventTopics.NOTIFICATION),
+            eq(userId.toString()),
+            eq(NotifyEvent.LIKE),
+            any(),
+            eq(reviewId.toString()),
+            any(NotifyEvent.class));
   }
 
   @Test

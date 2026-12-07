@@ -53,6 +53,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.support.SendResult;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -209,6 +210,39 @@ class OutboxRelayIntegrationTest {
         .extracting(record -> header(record, OutboxPollingRelay.HEADER_EVENT_ID))
         .containsExactly(first.toString(), sameKey.toString());
     assertThat(readEvents(EventTopics.BOOK, otherKey)).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("서로 다른 키의 전송을 먼저 요청하고 실패한 키만 재시도한다")
+  void pipelinesDifferentKeysBeforeWaitingForResults() {
+    String firstKey = UUID.randomUUID().toString();
+    String secondKey = UUID.randomUUID().toString();
+    UUID first = publishCommitted(EventTopics.REVIEW, firstKey, "first");
+    UUID next = publishCommitted(EventTopics.REVIEW, firstKey, "next");
+    UUID second = publishCommitted(EventTopics.REVIEW, secondKey, "second");
+    var firstSend = new CompletableFuture<SendResult<String, String>>();
+    doReturn(firstSend.orTimeout(2, TimeUnit.SECONDS))
+        .when(kafka)
+        .send(
+            argThat(
+                (ProducerRecord<String, String> record) ->
+                    record != null && firstKey.equals(record.key())));
+    doAnswer(
+            invocation -> {
+              firstSend.completeExceptionally(new IllegalStateException("retry first"));
+              return invocation.callRealMethod();
+            })
+        .when(kafka)
+        .send(
+            argThat(
+                (ProducerRecord<String, String> record) ->
+                    record != null && secondKey.equals(record.key())));
+
+    assertThat(relay.relayBatch()).isEqualTo(2);
+    assertThat(lastErrorByEventId(first)).contains("retry first");
+    assertThat(statusByEventId(next)).isEqualTo("PENDING");
+    assertThat(statusByEventId(second)).isEqualTo("PUBLISHED");
+    assertThat(relay.relayBatch()).isZero();
   }
 
   @Test

@@ -177,4 +177,80 @@ Prometheus 피크
 | Kafka 설정 | 토픽 5개, 토픽당 3파티션, 복제 수 1, 멱등 프로듀서 설정 |
 | 보존 정리 | 7d 경과 `PUBLISHED`만 삭제, 최근 `PUBLISHED`·`PENDING` 보존 |
 
-After k6 비교(처리량·지연·커넥션 풀 회복)는 Consumer 전환을 마치는 PR #11에서 같은 조건으로 추가한다.
+## 3. PR #11 변경 내용 및 After k6 비교 (멱등 Consumer · Retry/DLQ · 5종 이벤트 전환)
+
+### 주요 변경
+
+| 구성 | 내용 |
+| --- | --- |
+| `V7__create_processed_events.sql` | `processed_events(event_id, consumer_group)` PK, `dead_letter_events(id, status, failed_at)`, `fk_popular_books_book ON DELETE CASCADE` 교체 |
+| `IdempotentEventExecutor` | `INSERT ... ON CONFLICT DO NOTHING`과 비즈니스 핸들러를 단일 DB 트랜잭션으로 실행. 예외 시 함께 롤백, 중복 소비 시 `deokhugam_kafka_idempotency_duplicate_total{group}` 증가 |
+| `KafkaConsumerConfig` · `AdminDlqController` | `AckMode.RECORD`, `DefaultErrorHandler` 재시도 후 `.DLT` 토픽 발행·`dead_letter_events` 기록·`deokhugam_kafka_dlq_total{topic}` 증가, `GET /api/admin/dlq`·`POST /api/admin/dlq/{id}/replay` (`ROLE_ADMIN`, `FAILED` 조건부 갱신으로 중복 재발행 방지) |
+| 5종 이벤트 완전 전환 | 알림(`deokhugam-notification`), 활동 점수(`deokhugam-user-activity`, `targetUserId` 파티션 키 + `findByIdForUpdate` 행 락 + `LikeRemoved` 원 기간 차감), S3 썸네일 삭제(`deokhugam-storage`), 도서/인기 도서 정리(`deokhugam-popular-book`, `book → dashboard` import 0건), 리뷰 변경 이벤트 발행 |
+| `OutboxPollingRelay` 파이프라이닝 | `(topic, partition_key)`별 선행 대기 행을 `SKIP LOCKED`로 배치 선점 → 비동기 전송 파이프라이닝 → 성공 일괄 `PUBLISHED` 갱신 + 연속 드레인 루프 (70초 기준 발행량 4,289건 → 56,152건) |
+| 기본 전달 모드 | `app.events.delivery-mode=outbox-kafka` 기본값 전환 (`in-process` 롤백 스위치 유지) |
+
+### Before vs After k6 비교 (`large` 시드, 동일 조건)
+
+`coupling` (100 VU, 20초, 동일 작성자 20개 리뷰에 좋아요 50% + 댓글 50% 혼합)
+
+| 항목 | Before (`in-process`) | After (`outbox-kafka`) |
+| --- | ---: | ---: |
+| 완료 요청 | 130 | 23,683 |
+| 2xx / 4xx / 5xx | 0 / 130 / 0 | 23,683 / 0 / 0 |
+| RPS | 4.33 | 1,179.34 |
+| 평균 지연 (ms) | 5,095.11 | 84.49 |
+| p50 / p95 / p99 (ms) | 5,138.55 / 5,153.83 / 5,158.44 | 59.86 / 234.90 / 414.78 |
+| Hikari 커넥션 타임아웃 | 3 (후속 구간 누적 131) | 0 |
+| `hikaricp_connections_acquire_seconds_max` | 30.004s | 0.243s |
+
+`lost_update` (20 VU × 5회 = 100회 동시 댓글, 동일 작성자 20개 리뷰)
+
+| 항목 | Before (`in-process`) | After (`outbox-kafka`) |
+| --- | ---: | ---: |
+| 완료 요청 (2xx / 5xx / 타임아웃) | 60 (0 / 40 / 20) | 100 (100 / 0 / 0) |
+| p50 / p95 (ms) | 30,136.56 / 59,999.83 | 25.60 / 164.22 |
+| 커밋·생성된 댓글 | 20 | 100 |
+| 작성자 `allTime.reviewCommentCount` 증가분 | 5 | 100 |
+| `lost_update_count` (유실률) | 15 (75.00%) | 0 (0.00%) |
+| 생성된 댓글 알림 | 0 | 100 |
+
+`unlike_check` (단일 사용자 좋아요 추가 → 취소 2회 토글)
+
+| 항목 | Before (`in-process`) | After (`outbox-kafka`) |
+| --- | ---: | ---: |
+| `like_active_after_toggle` | 0 | 0 |
+| `author_alltime_review_like_delta` | +1 | 0 |
+| `actor_alltime_participated_like_delta` | +1 | 0 |
+
+### 브로커 중단·복구 무유실 및 멱등·DLQ 검증
+
+로컬 Kafka 컨테이너(`deokhugam-v2-kafka-1`)를 강제 중지한 상태에서 댓글 생성 10건을 호출한 뒤 재기동해 복구를 측정했다.
+
+| 단계 | 관측 결과 |
+| --- | --- |
+| 브로커 중지 중 `POST /api/comments` 10건 | 10/10 `201 Created` (쓰기 API 무중단) |
+| 중지 중 `outbox_events` 상태 | `PENDING` 40건 안전 적재 (리뷰 10 + 알림 10 + 활동 점수 actor/author 20) |
+| 브로커 재기동 후 복구 | **4초 만에 `PENDING` 0건 / `PUBLISHED` 40건** |
+| 소비 완료 검증 | `deokhugam-notification` 10건, `deokhugam-user-activity` 20건, 알림 10/10건 무유실 |
+
+중복 소비·DLQ 재처리는 `OutboxKafkaEdaIntegrationTest`(PostgreSQL + Redis + Kafka Testcontainers)에서 다음을 검증했다.
+
+| 시나리오 | 검증 결과 |
+| --- | --- |
+| 동일 `eventId` 2회 전송 | 비즈니스 핸들러 1회만 실행, `deokhugam_kafka_idempotency_duplicate_total{group}` +1 |
+| 소비 실패 주입 → Retry → `.DLT` | `.DLT` 토픽 전송, `dead_letter_events(FAILED)` 저장, `deokhugam_kafka_dlq_total` +1 |
+| ADMIN DLQ 조회·재발행 | 일반 USER `403`, ADMIN `GET /api/admin/dlq` `200`, `POST /api/admin/dlq/{id}/replay` `200` 후 재처리 완료 및 `REPLAYED` 전환 |
+| 도서 삭제 및 역의존 제거 | `PopularBookKafkaConsumer` 인기 도서 정리, `StorageCleanupKafkaConsumer` 썸네일 삭제, `book` 패키지 내 `dashboard` import 0건 |
+
+### 남은 주의사항
+
+- 단일 `partition_key`에 대량 버스트가 집중되면 순서 보장을 위해 해당 키는 직렬 처리되므로 소비 완료까지 수십 초 이상 지연될 수 있다(20초 100 VU 버스트 이후에도 적체 0건까지 최종 드레인 확인).
+- `app.events.delivery-mode` 전환은 기존 `PENDING` 아웃박스가 비워진 상태에서 수행해야 한다.
+- DLQ 재발행은 원본 토픽의 끝에 추가되므로 순서에 민감한 이벤트는 재발행 전 후속 이벤트 상태를 확인해야 한다.
+
+### 재현
+
+1. `docker compose -f compose.yaml -f compose.v2.yaml up -d postgres redis kafka` 후 `./perf/seed/run-seed.sh large`, `FORCE=true ./perf/scripts/prepare-event-coupling.sh`를 실행한다.
+2. `./gradlew --no-daemon bootJar` 후 `EVENTS_DELIVERY_MODE=outbox-kafka`로 앱을 기동한다.
+3. `WAIT_ASYNC_SEC=15 ./perf/scripts/run-event-coupling.sh after`로 k6 3종 시나리오와 정합성 SQL을 실행하고, 종료 후 `RESET_ONLY=true ./perf/scripts/run-event-coupling.sh reset`으로 원복한다.

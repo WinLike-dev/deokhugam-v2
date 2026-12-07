@@ -4,12 +4,14 @@ import com.sprint.deokhugam.book.application.dto.BookDto;
 import com.sprint.deokhugam.book.application.dto.BookUpdateRequest;
 import com.sprint.deokhugam.book.application.required.BookRepositoryPort;
 import com.sprint.deokhugam.book.domain.Book;
-import com.sprint.deokhugam.book.domain.ThumbnailChangedEvent;
+import com.sprint.deokhugam.book.domain.BookEvent;
+import com.sprint.deokhugam.book.domain.ThumbnailDeleteEvent;
 import com.sprint.deokhugam.book.domain.exception.BookErrorCode;
 import com.sprint.deokhugam.common.exception.BusinessException;
+import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
+import com.sprint.deokhugam.common.outbox.EventTopics;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class BookUpdater {
 
   private final BookRepositoryPort bookRepositoryPort;
-  private final ApplicationEventPublisher eventPublisher;
+  private final DomainEventPublisher eventPublisher;
 
   // newThumbnailUrl이 null이면 썸네일은 그대로 둔다
   public BookDto update(UUID bookId, BookUpdateRequest request, String newThumbnailUrl) {
@@ -39,10 +41,22 @@ public class BookUpdater {
       String previousUrl = book.getThumbnailUrl();
       book.changeThumbnailUrl(newThumbnailUrl);
       if (previousUrl != null) {
-        // 트랜잭션 안에서 발행해야 커밋 뒤 리스너가 돈다. 롤백되면 버려져 이전 파일이 남는다
-        eventPublisher.publishEvent(new ThumbnailChangedEvent(ThumbnailKeys.keyOf(previousUrl)));
+        // 이전 파일은 커밋 뒤 StorageCleanup이 지운다. 롤백되면 버려져 이전 파일이 남는다
+        publishThumbnailDelete(ThumbnailKeys.keyOf(previousUrl));
       }
     }
+    publishBook(BookEvent.updated(bookId));
     return BookDto.from(book);
+  }
+
+  private void publishBook(BookEvent event) {
+    String id = event.bookId().toString();
+    eventPublisher.publish(EventTopics.BOOK, id, event.eventType(), "book", id, event);
+  }
+
+  private void publishThumbnailDelete(String objectKey) {
+    ThumbnailDeleteEvent event = new ThumbnailDeleteEvent(objectKey);
+    eventPublisher.publish(
+        EventTopics.STORAGE, objectKey, "STORAGE_THUMBNAIL_DELETE", "book", objectKey, event);
   }
 }

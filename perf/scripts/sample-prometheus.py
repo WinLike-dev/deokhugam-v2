@@ -16,6 +16,8 @@ prefixes = (
     "tomcat_threads_busy_threads{",
     "process_cpu_usage ",
     "deokhugam_lock_",
+    "deokhugam_outbox_",
+    "deokhugam_kafka_",
 )
 
 with open(output, "w", buffering=1) as out:

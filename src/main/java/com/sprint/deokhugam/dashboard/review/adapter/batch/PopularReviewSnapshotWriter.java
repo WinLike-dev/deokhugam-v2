@@ -1,6 +1,8 @@
 package com.sprint.deokhugam.dashboard.review.adapter.batch;
 
 import com.sprint.deokhugam.common.batch.SnapshotIds;
+import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
+import com.sprint.deokhugam.common.outbox.EventTopics;
 import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.notification.domain.NotifyEvent;
 import java.util.List;
@@ -10,7 +12,6 @@ import org.springframework.batch.core.listener.StepExecutionListener;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.batch.infrastructure.item.Chunk;
 import org.springframework.batch.infrastructure.item.ItemWriter;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 // popular_reviews에는 유니크 키가 없어 같은 리뷰 행을 지우고 다시 넣는다. 재실행해도 결과가 같다
@@ -28,15 +29,15 @@ public class PopularReviewSnapshotWriter
       """;
 
   private final JdbcTemplate jdbc;
-  private final ApplicationEventPublisher events;
+  private final DomainEventPublisher publisher;
   private final RankingPeriod period;
   private StepExecution stepExecution;
   private Set<UUID> previousTop;
 
   public PopularReviewSnapshotWriter(
-      JdbcTemplate jdbc, ApplicationEventPublisher events, RankingPeriod period) {
+      JdbcTemplate jdbc, DomainEventPublisher publisher, RankingPeriod period) {
     this.jdbc = jdbc;
-    this.events = events;
+    this.publisher = publisher;
     this.period = period;
   }
 
@@ -73,10 +74,12 @@ public class PopularReviewSnapshotWriter
           ps.setLong(7, row.commentCount());
         });
 
-    // 커밋 뒤에 알림을 만든다(NotificationEventListener). 이전 상위 10위에 없던 리뷰만 알린다
+    // 이전 상위 10위에 없던 리뷰만 알린다
     for (PopularReviewRow row : rows) {
       if (row.rank() <= NOTIFICATION_LIMIT && !previousTop.contains(row.reviewId())) {
-        events.publishEvent(NotifyEvent.ranked(row.reviewId(), period, row.rank()));
+        NotifyEvent event = NotifyEvent.ranked(row.reviewId(), period, row.rank());
+        String id = row.reviewId().toString();
+        publisher.publish(EventTopics.NOTIFICATION, id, event.eventType(), "review", id, event);
       }
     }
     SnapshotIds.append(stepExecution.getExecutionContext(), WRITTEN_IDS, List.of(reviewIds));

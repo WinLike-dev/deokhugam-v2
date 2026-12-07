@@ -38,5 +38,8 @@ app:
       cookie-secure: false
     bootstrap-admin:
       enabled: false
+  # 테스트 기본값은 동기 리스너 경로. outbox-kafka 경로는 OutboxKafkaEdaIntegrationTest가 따로 검증한다
+  events:
+    delivery-mode: in-process
   outbox:
     max-attempts: 3

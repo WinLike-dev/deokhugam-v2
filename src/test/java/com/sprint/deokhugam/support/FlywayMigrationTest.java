@@ -27,7 +27,7 @@ class FlywayMigrationTest {
   void migrationsApplied() {
     MigrationInfo current = flyway.info().current();
     assertThat(current).isNotNull();
-    assertThat(current.getVersion().getVersion()).isEqualTo("6");
+    assertThat(current.getVersion().getVersion()).isEqualTo("7");
 
     List<String> tables =
         jdbcTemplate.queryForList(
@@ -44,6 +44,8 @@ class FlywayMigrationTest {
             "popular_reviews",
             "user_social_accounts",
             "outbox_events",
+            "processed_events",
+            "dead_letter_events",
             "batch_job_instance",
             "batch_job_execution",
             "batch_job_execution_params",
@@ -151,5 +153,49 @@ class FlywayMigrationTest {
                 """,
                 String.class))
         .isEqualTo("0");
+
+    // 멱등 소비: (이벤트, 그룹) 복합 기본키
+    assertThat(
+            jdbcTemplate.queryForList(
+                """
+                select constraint_name from information_schema.table_constraints
+                where table_schema = 'public' and table_name = 'processed_events'
+                """,
+                String.class))
+        .contains("pk_processed_events");
+
+    List<String> deadLetterConstraints =
+        jdbcTemplate.queryForList(
+            """
+            select constraint_name from information_schema.table_constraints
+            where table_schema = 'public' and table_name = 'dead_letter_events'
+            """,
+            String.class);
+    assertThat(deadLetterConstraints)
+        .contains("pk_dead_letter_events", "ck_dead_letter_events_status");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select column_default from information_schema.columns"
+                    + " where table_schema = 'public' and table_name = 'dead_letter_events'"
+                    + " and column_name = 'failed_at'",
+                String.class))
+        .isEqualTo("now()");
+    assertThat(indexes).contains("idx_dead_letter_events_status_failed_at");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select indexdef from pg_indexes"
+                    + " where indexname = 'idx_dead_letter_events_status_failed_at'",
+                String.class))
+        .contains("(status, failed_at DESC)");
+
+    // 도서가 지워지면 인기 도서 행도 DB가 함께 지운다
+    assertThat(
+            jdbcTemplate.queryForObject(
+                """
+                select delete_rule from information_schema.referential_constraints
+                where constraint_schema = 'public' and constraint_name = 'fk_popular_books_book'
+                """,
+                String.class))
+        .isEqualTo("CASCADE");
   }
 }

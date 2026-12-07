@@ -25,6 +25,14 @@ spring:
         max.block.ms: 3000
         request.timeout.ms: 2000
         delivery.timeout.ms: 4500
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      # 처리한 레코드마다 오프셋을 커밋한다. 예외가 나면 재시도·DLQ 뒤에 커밋된다
+      ack-mode: record
 
   #JPA
   jpa:
@@ -95,9 +103,9 @@ app:
   retention:
     withdrawn-user: ${RETENTION_WITHDRAWN_USER:7d}
     confirmed-notification: ${RETENTION_CONFIRMED_NOTIFICATION:7d}
-  # outbox-kafka는 토픽 등록과 릴레이를 켠다.
+  # outbox-kafka는 토픽 등록과 릴레이를 켠다. in-process로 두면 기존 동기 리스너 경로로 돌아간다
   events:
-    delivery-mode: ${EVENTS_DELIVERY_MODE:in-process}
+    delivery-mode: ${EVENTS_DELIVERY_MODE:outbox-kafka}
   outbox:
     enabled: ${OUTBOX_RELAY_ENABLED:true}
     poll-interval: 200ms

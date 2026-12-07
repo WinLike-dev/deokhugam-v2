@@ -49,6 +49,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
@@ -57,6 +58,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBatchTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@TestPropertySource(properties = "app.events.delivery-mode=in-process")
 @Import(IntegrationTestcontainersConfig.class)
 class PopularRankingBatchIntegrationTest {
 
