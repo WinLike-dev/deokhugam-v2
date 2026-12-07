@@ -25,3 +25,12 @@ aws:
   s3:
     region: ap-northeast-2
     bucket: test-bucket
+
+app:
+  security:
+    permit-prometheus: true
+    jwt:
+      secret: deokhugam-test-jwt-secret-key-must-be-at-least-32-bytes
+      cookie-secure: false
+    bootstrap-admin:
+      enabled: false

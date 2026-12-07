@@ -8,12 +8,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.sprint.deokhugam.auth.adapter.security.JsonAccessDeniedHandler;
+import com.sprint.deokhugam.auth.adapter.security.JsonAuthenticationEntryPoint;
+import com.sprint.deokhugam.auth.adapter.security.JwtAuthenticationFilter;
+import com.sprint.deokhugam.auth.adapter.security.SecurityConfig;
+import com.sprint.deokhugam.auth.application.required.TokenProviderPort;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewDto;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewSearchCondition;
 import com.sprint.deokhugam.dashboard.review.application.provided.PopularReviewUseCase;
 import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
-import com.sprint.deokhugam.review.adapter.web.ReviewApiController;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -21,25 +25,25 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.ComponentScan;
-import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Sort;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(
-    controllers = PopularReviewController.class,
-    excludeFilters =
-        @ComponentScan.Filter(
-            type = FilterType.ASSIGNABLE_TYPE,
-            // /api/reviews를 쓰기 때문에 같이 뜨지 않도록 제외
-            classes = ReviewApiController.class))
+@WebMvcTest(controllers = PopularReviewController.class)
+@Import({
+  SecurityConfig.class,
+  JwtAuthenticationFilter.class,
+  JsonAuthenticationEntryPoint.class,
+  JsonAccessDeniedHandler.class
+})
 public class PopularReviewControllerTest {
 
   private static final Instant AFTER = Instant.parse("2026-11-03T15:00:00Z");
 
   @Autowired private MockMvc mockMvc;
   @MockitoBean private PopularReviewUseCase popularReviewUseCase;
+  @MockitoBean private TokenProviderPort tokenProviderPort;
 
   @Test
   @DisplayName("인기 리뷰 조회 성공")
