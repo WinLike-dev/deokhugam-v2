@@ -5,6 +5,8 @@ import com.sprint.deokhugam.common.cache.CacheRegion;
 import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.cache.RedisLookAsideCache;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
+import com.sprint.deokhugam.common.ranking.RankingRange;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewDto;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewSearchCondition;
 import com.sprint.deokhugam.dashboard.review.application.dto.ReviewActivity;
@@ -12,7 +14,6 @@ import com.sprint.deokhugam.dashboard.review.application.provided.PopularReviewU
 import com.sprint.deokhugam.dashboard.review.application.required.PopularReviewPersistencePort;
 import com.sprint.deokhugam.dashboard.review.application.required.PopularReviewSearchPort;
 import com.sprint.deokhugam.dashboard.review.domain.PopularReview;
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
 import com.sprint.deokhugam.notification.domain.NotifyEvent;
 import java.time.LocalDate;
 import java.util.Comparator;
@@ -71,8 +72,8 @@ public class PopularReviewApplicationService implements PopularReviewUseCase {
 
   @Override
   @Transactional
-  public void aggregatePopularReviews(PopularReviewPeriod period, LocalDate baseDate) {
-    PopularReviewPeriod.Range range = period.rangeOf(baseDate);
+  public void aggregatePopularReviews(RankingPeriod period, LocalDate baseDate) {
+    RankingRange range = period.rangeOf(baseDate);
     List<ReviewActivity> activities = searchPort.findReviewActivities(range);
 
     Set<UUID> previousIds =
@@ -117,8 +118,7 @@ public class PopularReviewApplicationService implements PopularReviewUseCase {
                 new PopularReviewSearchCondition(period, Direction.DESC, null, null, MAX_RANK)));
   }
 
-  private PopularReview toPopularReview(
-      ReviewActivity activity, PopularReviewPeriod period, long rank) {
+  private PopularReview toPopularReview(ReviewActivity activity, RankingPeriod period, long rank) {
     return PopularReview.create(
         activity.reviewId(), period, rank, activity.likeCount(), activity.commentCount());
   }

@@ -13,11 +13,12 @@ import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.DateTimePath;
 import com.querydsl.core.types.dsl.NumberExpression;
 import com.querydsl.jpa.impl.JPAQueryFactory;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
+import com.sprint.deokhugam.common.ranking.RankingRange;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewDto;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewSearchCondition;
 import com.sprint.deokhugam.dashboard.review.application.dto.ReviewActivity;
 import com.sprint.deokhugam.dashboard.review.application.required.PopularReviewSearchPort;
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -107,7 +108,7 @@ public class PopularReviewQuerydslSearchAdapter implements PopularReviewSearchPo
 
   // 활동 없는 리뷰는 제외
   @Override
-  public List<ReviewActivity> findReviewActivities(PopularReviewPeriod.Range range) {
+  public List<ReviewActivity> findReviewActivities(RankingRange range) {
     Map<UUID, Long> likeCounts = countLikesByReview(range);
     Map<UUID, Long> commentCounts = countCommentsByReview(range);
 
@@ -127,7 +128,7 @@ public class PopularReviewQuerydslSearchAdapter implements PopularReviewSearchPo
   }
 
   // 삭제된 리뷰, 취소된 좋아요는 제외
-  private Map<UUID, Long> countLikesByReview(PopularReviewPeriod.Range range) {
+  private Map<UUID, Long> countLikesByReview(RankingRange range) {
     NumberExpression<Long> likeCount = reviewLike.count();
 
     return queryFactory
@@ -147,7 +148,7 @@ public class PopularReviewQuerydslSearchAdapter implements PopularReviewSearchPo
   }
 
   // 삭제된 리뷰는 제외. 논리 삭제된 댓글은 점수에 포함
-  private Map<UUID, Long> countCommentsByReview(PopularReviewPeriod.Range range) {
+  private Map<UUID, Long> countCommentsByReview(RankingRange range) {
     NumberExpression<Long> commentCount = comment.count();
 
     return queryFactory
@@ -164,7 +165,7 @@ public class PopularReviewQuerydslSearchAdapter implements PopularReviewSearchPo
   }
 
   @Override
-  public List<UUID> findReviewsForNotify(PopularReviewPeriod period, int limit) {
+  public List<UUID> findReviewsForNotify(RankingPeriod period, int limit) {
     return queryFactory
         .select(popularReview.reviewId)
         .from(popularReview)
@@ -174,11 +175,10 @@ public class PopularReviewQuerydslSearchAdapter implements PopularReviewSearchPo
   }
 
   // 시작 시각 이상, 끝 시각 미만. 역대(ALL_TIME)는 기간 제한이 없어서 조건 생략(null)
-  private BooleanExpression inPeriod(
-      DateTimePath<Instant> createdAt, PopularReviewPeriod.Range range) {
-    if (range.startAt() == null) {
-      return null;
-    }
-    return createdAt.goe(range.startAt()).and(createdAt.lt(range.endAt()));
+  private BooleanExpression inPeriod(DateTimePath<Instant> createdAt, RankingRange range) {
+    return switch (range) {
+      case RankingRange.Between r -> createdAt.goe(r.startAt()).and(createdAt.lt(r.endAt()));
+      case RankingRange.AllTime ignored -> null;
+    };
   }
 }

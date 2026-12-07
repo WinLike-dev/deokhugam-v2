@@ -1,6 +1,6 @@
 package com.sprint.deokhugam.dashboard.book.application;
 
-import com.sprint.deokhugam.dashboard.book.domain.RankingPeriod;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import java.time.LocalDate;
 
 public interface PopularBookRankingUseCase {

@@ -1,10 +1,10 @@
 package com.sprint.deokhugam.dashboard.book.adapter.web;
 
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.dashboard.book.application.provided.query.PopularBookQuery;
 import com.sprint.deokhugam.dashboard.book.application.provided.query.PopularBookSearchCondition;
 import com.sprint.deokhugam.dashboard.book.application.res.PopularBookResponse;
-import com.sprint.deokhugam.dashboard.book.domain.RankingPeriod;
 import jakarta.validation.constraints.Min;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;

@@ -1,6 +1,7 @@
 package com.sprint.deokhugam.dashboard.review.domain;
 
 import com.sprint.deokhugam.common.entity.BaseEntity;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -31,7 +32,7 @@ public class PopularReview extends BaseEntity {
 
   @Enumerated(EnumType.STRING)
   @Column(name = "period", nullable = false, length = 20)
-  private PopularReviewPeriod period;
+  private RankingPeriod period;
 
   @Column(name = "rank", nullable = false)
   private long rank;
@@ -47,7 +48,7 @@ public class PopularReview extends BaseEntity {
 
   private PopularReview(
       UUID reviewId,
-      PopularReviewPeriod period,
+      RankingPeriod period,
       long rank,
       double score,
       long likeCount,
@@ -61,7 +62,7 @@ public class PopularReview extends BaseEntity {
   }
 
   public static PopularReview create(
-      UUID reviewId, PopularReviewPeriod period, long rank, long likeCount, long commentCount) {
+      UUID reviewId, RankingPeriod period, long rank, long likeCount, long commentCount) {
     return new PopularReview(
         reviewId, period, rank, calculateScore(likeCount, commentCount), likeCount, commentCount);
   }

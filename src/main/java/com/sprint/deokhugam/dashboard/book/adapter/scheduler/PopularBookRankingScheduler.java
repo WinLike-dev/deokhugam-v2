@@ -1,16 +1,13 @@
 package com.sprint.deokhugam.dashboard.book.adapter.scheduler;
 
-import com.sprint.deokhugam.dashboard.book.domain.RankingPeriod;
+import com.sprint.deokhugam.common.batch.BatchJobProperties;
+import com.sprint.deokhugam.common.batch.BatchRunResult;
+import com.sprint.deokhugam.common.batch.RankingBatchRunner;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
+import com.sprint.deokhugam.dashboard.book.application.PopularBookRankingUseCase;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.batch.core.BatchStatus;
-import org.springframework.batch.core.job.Job;
-import org.springframework.batch.core.job.JobExecution;
-import org.springframework.batch.core.job.parameters.JobParameters;
-import org.springframework.batch.core.job.parameters.JobParametersBuilder;
-import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -18,8 +15,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @Component
 public class PopularBookRankingScheduler {
-  private final JobOperator jobOperator;
-  private final Job popularBookRankingJob;
+  private final RankingBatchRunner batchRunner;
+  private final PopularBookRankingUseCase legacyRanking;
+  private final BatchJobProperties properties;
 
   /*
    도서 레코드 수 * 4 만큼 레코드 생성 문제 인지 -> 제한 으로 문제 해결하기로 결정
@@ -38,27 +36,25 @@ public class PopularBookRankingScheduler {
   */
   @Scheduled(cron = "0 0 0 * * *", zone = "Asia/Seoul")
   public void calculateRanking() {
-    LocalDate baseDate = LocalDate.now(ZoneId.of("Asia/Seoul"));
+    LocalDate baseDate = LocalDate.now(RankingPeriod.ZONE);
 
+    if (properties.v2Enabled()) {
+      for (BatchRunResult result :
+          batchRunner.runScheduled(RankingBatchRunner.POPULAR_BOOK_JOB, baseDate)) {
+        log.info(
+            "인기도서 집계 --- period = {}, baseDate = {}, status = {}",
+            result.period(),
+            baseDate,
+            result.status());
+      }
+      return;
+    }
+
+    // app.batch.v2-enabled=false: v1.0 방식으로 되돌린다
     for (RankingPeriod period : RankingPeriod.values()) {
-      JobParameters parameters =
-          new JobParametersBuilder()
-              .addString("period", period.name())
-              .addLocalDate("baseDate", baseDate)
-              .toJobParameters();
-
       try {
-        JobExecution execution = jobOperator.start(popularBookRankingJob, parameters);
-        if (execution.getStatus() == BatchStatus.COMPLETED) {
-          log.info("인기도서 집계 성공 --- period = {}, baseDate = {}", period, baseDate);
-        }
-
-        // 배치 중 실패
-        if (execution.getStatus() == BatchStatus.FAILED) {
-          log.error("인기도서 집계 실패 --- period = {}, baseDate = {}", period, baseDate);
-        }
+        legacyRanking.calculateRankings(period, baseDate);
       } catch (Exception e) {
-        // 배치 호출 중 실패
         log.error("랭킹 배치작업 실패 --- period = {}, baseDate = {}", period, baseDate, e);
       }
     }

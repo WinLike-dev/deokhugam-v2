@@ -4,6 +4,7 @@ import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.common.entity.BaseEntity;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
