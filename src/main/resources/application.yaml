@@ -13,7 +13,20 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
-    #JPA
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      retries: 3
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+        request.timeout.ms: 2000
+        delivery.timeout.ms: 4500
+
+  #JPA
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
     hibernate:
@@ -82,6 +95,15 @@ app:
   retention:
     withdrawn-user: ${RETENTION_WITHDRAWN_USER:7d}
     confirmed-notification: ${RETENTION_CONFIRMED_NOTIFICATION:7d}
+  # outbox-kafka는 토픽 등록과 릴레이를 켠다.
+  events:
+    delivery-mode: ${EVENTS_DELIVERY_MODE:in-process}
+  outbox:
+    enabled: ${OUTBOX_RELAY_ENABLED:true}
+    poll-interval: 200ms
+    batch-size: 100
+    max-attempts: 10
+    retention: ${RETENTION_OUTBOX_EVENTS:7d}
   # false면 순위 스케줄러를 기존 경로로 돌린다
   batch:
     v2-enabled: ${BATCH_V2_ENABLED:true}
