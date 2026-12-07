@@ -1,10 +1,17 @@
+# [v2.0 단독 고도화 안내]
+# - 기존 팀 프로젝트(v1.0) AWS 계정으로의 오동작·자동 배포 실패를 방지하기 위해
+#   `push` 트리거를 제거하고 수동 실행(`workflow_dispatch`) 전용으로 전환했습니다.
+# - v2.0 개인 AWS 배포를 활성화하려면 아래 GitHub Repository Secrets / Variables를
+#   개인 AWS 계정 정보로 먼저 등록한 뒤 Actions 탭에서 수동 실행하거나 트리거를 복원하세요.
+#   * Secrets   : AWS_ACCESS_KEY, AWS_SECRET_ACCESS_KEY
+#   * Variables : ECR_PUBLIC_REGION, ECR_PUBLIC_ALIAS, ECR_REPOSITORY,
+#                 ECS_REGION, ECS_CLUSTER, ECS_SERVICE, ECS_TASK_DEFINITION
+#
 # 배포 흐름
 # 1. build-and-push - Docker 이미지 빌드 > Public ECR 업로드
 # 2. deploy - 태스크 정의 개정 등록 > ECS 배포 > 결과 확인 ( 컨테이너 구동 확인 )
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

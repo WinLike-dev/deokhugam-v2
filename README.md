@@ -1,4 +1,47 @@
-# 덕후감
+# 덕후감 v2.0 (단독 고도화)
+
+> **프로젝트 경계 및 원본 출처 안내**
+> - 본 저장소는 Codeit SB14 4인 팀 프로젝트 **덕후감 v1.0**([원본 팀 레포: `sb14-Odeok/sb14-deokhugam-Odeok`](https://github.com/sb14-Odeok/sb14-deokhugam-Odeok))의 전체 커밋 히스토리를 보존한 상태에서 단독으로 아키텍처·성능·인프라를 고도화하는 **v2.0 저장소**입니다.
+> - 팀 프로젝트 종료 시점과 단독 고도화 시작점의 경계는 Annotated Tag [`v1.0-team`](https://github.com/WinLike-dev/deokhugam-v2/tree/v1.0-team)으로 고정되어 있습니다 (`v1.0-team` 이후 커밋부터 v2.0 단독 작업).
+
+## v1.0 (팀 프로젝트) vs v2.0 (단독 고도화 로드맵)
+
+| 구분 | 내용 |
+| :--- | :--- |
+| **v1.0 · 4인 팀 프로젝트** (`~ v1.0-team`) | **원본:** [`sb14-Odeok/sb14-deokhugam-Odeok`](https://github.com/sb14-Odeok/sb14-deokhugam-Odeok) (2026.10.20 ~ 2026.11.09)<br>**본인 담당 영역 (`@WinLike-dev`):**<br>- **Book 도메인 전반:** 도서 CRUD·논리/물리 삭제, QueryDSL 커서 기반 검색·정렬, 카카오 책 검색 ISBN 조회, OCR ISBN 이미지 인식, S3 썸네일 업로드 및 트랜잭션 분리·이벤트 기반 보상 삭제, `@Version` 낙관적 락·ISBN 중복 동시성 제어, 엔티티 조회/FK 인덱스 10종 등록<br>- **배포·운영 인프라 협업:** AWS ECS/ECR CD 파이프라인(`cd.yml`), Prometheus·Grafana 모니터링 및 ELK 로그 스택 구성 참여 |
+| **v2.0 · 단독 고도화** (`v1.0-team ~`) | **목표:** 대규모 트래픽·인증·캐시·배치·EDA·검색 중심의 백엔드 아키텍처 고도화 (PR #1 ~ #5 단계별 진행)<br>- **PR #1 (인증·보안):** Spring Security + JWT(Access/Refresh) 인증 체계 전환 및 Redis 기반 토큰 관리<br>- **PR #2 (캐시·트래픽):** Redis 캐싱·분산 락·인기 조회/좋아요 동시성 최적화 및 k6 부하 테스트 정량 검증<br>- **PR #3 (대용량 배치):** Spring Batch 기반 인기 도서·리뷰·파워 유저 집계 성능 튜닝 및 멱등성·장애 복구 강화<br>- **PR #4 (EDA 전환):** Kafka(KRaft) + Outbox 패턴 도입으로 알림·통계·외부 연동 비동기 이벤트 분리<br>- **PR #5 (전문 검색):** Elasticsearch + Nori 한국어 형태소 분석기 기반 도서·리뷰 전문 검색 및 색인 동기화 |
+
+## v2.0 로컬 인프라 실행 및 포트 구성
+
+v2.0 인프라는 기존 `compose.yaml`(PostgreSQL) 및 `monitoring/`·`logging/` 스택과 포트 충돌 없이 독립 또는 통합 실행할 수 있도록 `compose.v2.yaml`로 분리되어 있습니다.
+
+```sh
+# 1) v2.0 인프라만 단독 실행 (Redis · Kafka KRaft · Kafka UI · Elasticsearch+Nori)
+docker compose -f compose.v2.yaml up -d --build
+
+# 2) 기존 PostgreSQL과 함께 전체 로컬 인프라 통합 실행
+cp -n .env.example .env
+docker compose -f compose.yaml -f compose.v2.yaml up -d --build
+
+# 3) Compose 설정 검증 및 종료
+docker compose -f compose.v2.yaml config
+docker compose -f compose.yaml -f compose.v2.yaml down
+```
+
+| 구분 | 서비스 | 이미지 / 빌드 | 호스트 바인딩 포트 | 컨테이너 포트 | 비고 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| App | Spring Boot | `./gradlew bootRun` | `127.0.0.1:8080` | `8080` | 메인 API 서버 |
+| v1.0 DB | `postgres` | `postgres:15-alpine` | `127.0.0.1:5432` | `5432` | `compose.yaml` (`POSTGRES_PORT`) |
+| v2.0 Cache | `redis` | `redis:7-alpine` | `127.0.0.1:6379` | `6379` | `compose.v2.yaml` (`REDIS_PORT`, AOF) |
+| v2.0 EDA | `kafka` | `apache/kafka:3.9.0` | `127.0.0.1:9092` | `9092` / `29092` / `9093` | KRaft 단일 브로커 (호스트 `localhost:9092`, 내부 `kafka:29092`) |
+| v2.0 EDA UI | `kafka-ui` | `provectuslabs/kafka-ui:latest` | `127.0.0.1:8085` | `8080` | App(`8080`)과 분리 (`KAFKA_UI_PORT`) |
+| v2.0 Search | `elasticsearch-search` | `docker/elasticsearch/Dockerfile` (`8.17.4` + `analysis-nori`) | `127.0.0.1:9201` | `9200` | 서비스 검색 전용, 힙 `512m`, 로깅 ES(`9200`)와 분리 (`ES_SEARCH_PORT`) |
+| Monitoring | `grafana` / `prometheus` | `monitoring/compose.yaml` | `127.0.0.1:3000` / 내부 `9090` | `3000` / `9090` | 기존 모니터링 스택 |
+| Logging | `elasticsearch` / `kibana` | `logging/compose.yaml` | `10.20.11.87:9200` / `127.0.0.1:5601` | `9200` / `5601` | 기존 로그 수집 전용 ELK 스택 |
+
+---
+
+# 덕후감 (v1.0 팀 프로젝트 원문)
 
 ![덕후감 서비스 소개 배너](docs/assets/banner.png)
 
