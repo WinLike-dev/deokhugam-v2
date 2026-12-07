@@ -2,7 +2,7 @@ package com.sprint.deokhugam.user.application.dto;
 
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
-import com.sprint.deokhugam.user.domain.ranking.RankingPeriod;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.UUID;

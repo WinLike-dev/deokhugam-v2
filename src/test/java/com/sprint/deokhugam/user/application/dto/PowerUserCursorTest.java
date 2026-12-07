@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sprint.deokhugam.common.exception.BusinessException;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.user.application.dto.query.PowerUserSearchCond;
-import com.sprint.deokhugam.user.domain.ranking.RankingPeriod;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;

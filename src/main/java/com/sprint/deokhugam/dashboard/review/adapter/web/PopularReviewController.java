@@ -1,10 +1,10 @@
 package com.sprint.deokhugam.dashboard.review.adapter.web;
 
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewDto;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewSearchCondition;
 import com.sprint.deokhugam.dashboard.review.application.provided.PopularReviewUseCase;
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
 import jakarta.validation.constraints.Min;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +25,7 @@ public class PopularReviewController {
 
   @GetMapping("/popular")
   public ResponseEntity<CursorPageResponse<PopularReviewDto>> getPopularReviews(
-      @RequestParam(defaultValue = "DAILY") PopularReviewPeriod period,
+      @RequestParam(defaultValue = "DAILY") RankingPeriod period,
       @RequestParam(defaultValue = "ASC") Sort.Direction direction,
       @RequestParam(required = false) String cursor,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)

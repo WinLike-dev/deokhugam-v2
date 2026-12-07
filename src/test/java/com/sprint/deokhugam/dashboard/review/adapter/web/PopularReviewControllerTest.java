@@ -15,10 +15,10 @@ import com.sprint.deokhugam.auth.adapter.security.SecurityConfig;
 import com.sprint.deokhugam.auth.application.required.TokenProviderPort;
 import com.sprint.deokhugam.auth.application.required.TokenStorePort;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewDto;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewSearchCondition;
 import com.sprint.deokhugam.dashboard.review.application.provided.PopularReviewUseCase;
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -68,8 +68,7 @@ public class PopularReviewControllerTest {
         .andExpect(status().isOk());
 
     PopularReviewSearchCondition expected =
-        new PopularReviewSearchCondition(
-            PopularReviewPeriod.WEEKLY, Sort.Direction.DESC, 3L, AFTER, 10);
+        new PopularReviewSearchCondition(RankingPeriod.WEEKLY, Sort.Direction.DESC, 3L, AFTER, 10);
     verify(popularReviewUseCase).searchPopularReviewsByPagination(expected);
   }
 
@@ -88,7 +87,7 @@ public class PopularReviewControllerTest {
             "testNickname",
             "testReviewContent",
             4.0,
-            PopularReviewPeriod.DAILY,
+            RankingPeriod.DAILY,
             AFTER,
             1L,
             1.7,
@@ -108,8 +107,7 @@ public class PopularReviewControllerTest {
         .andExpect(jsonPath("$.hasNext").value(false));
 
     PopularReviewSearchCondition expected =
-        new PopularReviewSearchCondition(
-            PopularReviewPeriod.DAILY, Sort.Direction.ASC, null, null, 50);
+        new PopularReviewSearchCondition(RankingPeriod.DAILY, Sort.Direction.ASC, null, null, 50);
     verify(popularReviewUseCase).searchPopularReviewsByPagination(expected);
   }
 

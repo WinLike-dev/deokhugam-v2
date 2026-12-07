@@ -5,10 +5,10 @@ import static com.sprint.deokhugam.dashboard.book.domain.QPopularBook.popularBoo
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.dashboard.book.application.provided.query.PopularBookSearchCondition;
 import com.sprint.deokhugam.dashboard.book.domain.PopularBook;
 import com.sprint.deokhugam.dashboard.book.domain.QPopularBook;
-import com.sprint.deokhugam.dashboard.book.domain.RankingPeriod;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

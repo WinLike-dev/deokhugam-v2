@@ -1,6 +1,6 @@
 package com.sprint.deokhugam.dashboard.review.application.dto;
 
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -14,7 +14,7 @@ public record PopularReviewDto(
     String userNickname,
     String reviewContent,
     Double reviewRating,
-    PopularReviewPeriod period,
+    RankingPeriod period,
     Instant createdAt,
     Long rank,
     Double score,

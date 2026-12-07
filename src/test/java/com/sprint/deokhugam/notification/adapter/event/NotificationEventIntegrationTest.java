@@ -5,7 +5,7 @@ import static com.sprint.deokhugam.notification.NotificationTestFixtures.newUser
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sprint.deokhugam.book.domain.Book;
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.notification.application.provided.command.NotificationCommand;
 import com.sprint.deokhugam.notification.application.required.NotificationPersistencePort;
 import com.sprint.deokhugam.notification.domain.Notification;
@@ -87,7 +87,7 @@ class NotificationEventIntegrationTest {
     return switch (type) {
       case LIKE -> NotifyEvent.like(reviewId, UUID.randomUUID(), "좋아요작성자");
       case COMMENT -> NotifyEvent.comment(reviewId, UUID.randomUUID(), "댓글작성자");
-      case RANKED -> NotifyEvent.ranked(reviewId, PopularReviewPeriod.DAILY, 2);
+      case RANKED -> NotifyEvent.ranked(reviewId, RankingPeriod.DAILY, 2);
     };
   }
 

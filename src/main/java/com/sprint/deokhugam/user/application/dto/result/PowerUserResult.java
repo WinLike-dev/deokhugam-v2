@@ -1,6 +1,6 @@
 package com.sprint.deokhugam.user.application.dto.result;
 
-import com.sprint.deokhugam.user.domain.ranking.RankingPeriod;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import java.time.Instant;
 import java.util.UUID;
 

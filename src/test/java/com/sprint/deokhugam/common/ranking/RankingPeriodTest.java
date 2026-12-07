@@ -1,4 +1,4 @@
-package com.sprint.deokhugam.dashboard.book.domain;
+package com.sprint.deokhugam.common.ranking;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -19,7 +19,10 @@ class RankingPeriodTest {
     "WEEKLY, 2026-11-09, 2026-11-01T15:00:00Z, 2026-11-08T15:00:00Z",
     "WEEKLY, 2026-11-06, 2026-10-25T15:00:00Z, 2026-11-01T15:00:00Z",
     "MONTHLY, 2024-03-01, 2024-01-31T15:00:00Z, 2024-02-29T15:00:00Z",
-    "MONTHLY, 2026-11-06, 2026-09-30T15:00:00Z, 2026-10-31T15:00:00Z"
+    "MONTHLY, 2026-11-06, 2026-09-30T15:00:00Z, 2026-10-31T15:00:00Z",
+    "DAILY, 2026-10-29, 2026-10-27T15:00:00Z, 2026-10-28T15:00:00Z",
+    "WEEKLY, 2026-10-29, 2026-10-18T15:00:00Z, 2026-10-25T15:00:00Z",
+    "MONTHLY, 2026-10-29, 2026-08-31T15:00:00Z, 2026-09-30T15:00:00Z"
   })
   void 서울_자정_기준으로_이전_일간_주간_월간_범위를_계산한다(
       RankingPeriod period, LocalDate baseDate, Instant expectedStart, Instant expectedEnd) {

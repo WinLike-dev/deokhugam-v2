@@ -3,7 +3,7 @@ package com.sprint.deokhugam.notification.domain;
 import static jakarta.persistence.FetchType.LAZY;
 
 import com.sprint.deokhugam.common.entity.BaseSoftDeletableEntity;
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.user.domain.User;
 import jakarta.persistence.Column;
@@ -88,7 +88,7 @@ public class Notification extends BaseSoftDeletableEntity {
   }
 
   public static Notification createRanked(
-      User user, Review review, String reviewContent, PopularReviewPeriod period, long rank) {
+      User user, Review review, String reviewContent, RankingPeriod period, long rank) {
     String periodName =
         switch (period) {
           case DAILY -> "일간";

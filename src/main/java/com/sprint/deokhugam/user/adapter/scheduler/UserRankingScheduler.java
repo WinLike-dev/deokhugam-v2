@@ -2,10 +2,10 @@ package com.sprint.deokhugam.user.adapter.scheduler;
 
 import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.common.cache.CacheRegion;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.user.application.dto.query.PowerUserSearchCond;
 import com.sprint.deokhugam.user.application.provided.command.UserActivityCommand;
 import com.sprint.deokhugam.user.application.provided.query.UserFinder;
-import com.sprint.deokhugam.user.domain.ranking.RankingPeriod;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;

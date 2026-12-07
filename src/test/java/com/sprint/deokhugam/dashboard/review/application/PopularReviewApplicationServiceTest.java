@@ -12,13 +12,13 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewDto;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewSearchCondition;
 import com.sprint.deokhugam.dashboard.review.application.dto.ReviewActivity;
 import com.sprint.deokhugam.dashboard.review.application.required.PopularReviewPersistencePort;
 import com.sprint.deokhugam.dashboard.review.application.required.PopularReviewSearchPort;
 import com.sprint.deokhugam.dashboard.review.domain.PopularReview;
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -42,8 +42,7 @@ public class PopularReviewApplicationServiceTest {
   private static final Instant CREATED_AT = Instant.parse("2026-11-01T15:00:00Z");
 
   private static final PopularReviewSearchCondition CONDITION =
-      new PopularReviewSearchCondition(
-          PopularReviewPeriod.DAILY, Sort.Direction.DESC, null, null, 2);
+      new PopularReviewSearchCondition(RankingPeriod.DAILY, Sort.Direction.DESC, null, null, 2);
 
   @Mock private PopularReviewSearchPort searchPort;
   @Mock private PopularReviewPersistencePort persistencePort;
@@ -79,7 +78,7 @@ public class PopularReviewApplicationServiceTest {
         "testNickname",
         "testReviewContent",
         4.0,
-        PopularReviewPeriod.DAILY,
+        RankingPeriod.DAILY,
         CREATED_AT,
         rank,
         1.0,
@@ -89,7 +88,7 @@ public class PopularReviewApplicationServiceTest {
 
   // 집계 후 DAILY 기간에 저장된 순위 목록을 꺼낸다
   private List<PopularReview> savedDailyRankings() {
-    verify(persistencePort).replaceAll(eq(PopularReviewPeriod.DAILY), rankingsCaptor.capture());
+    verify(persistencePort).replaceAll(eq(RankingPeriod.DAILY), rankingsCaptor.capture());
     return rankingsCaptor.getValue();
   }
 
@@ -137,11 +136,11 @@ public class PopularReviewApplicationServiceTest {
     given(searchPort.findReviewActivities(any())).willReturn(List.of());
 
     // When
-    popularReviewApplicationService.aggregatePopularReviews(PopularReviewPeriod.WEEKLY, BASE_DATE);
+    popularReviewApplicationService.aggregatePopularReviews(RankingPeriod.WEEKLY, BASE_DATE);
 
     // Then
-    verify(searchPort).findReviewActivities(PopularReviewPeriod.WEEKLY.rangeOf(BASE_DATE));
-    verify(persistencePort).replaceAll(eq(PopularReviewPeriod.WEEKLY), anyList());
+    verify(searchPort).findReviewActivities(RankingPeriod.WEEKLY.rangeOf(BASE_DATE));
+    verify(persistencePort).replaceAll(eq(RankingPeriod.WEEKLY), anyList());
     verifyNoMoreInteractions(persistencePort);
   }
 
@@ -155,7 +154,7 @@ public class PopularReviewApplicationServiceTest {
     given(searchPort.findReviewActivities(any())).willReturn(List.of(low, high, middle));
 
     // When
-    popularReviewApplicationService.aggregatePopularReviews(PopularReviewPeriod.DAILY, BASE_DATE);
+    popularReviewApplicationService.aggregatePopularReviews(RankingPeriod.DAILY, BASE_DATE);
 
     // Then
     List<PopularReview> rankings = savedDailyRankings();
@@ -175,7 +174,7 @@ public class PopularReviewApplicationServiceTest {
     given(searchPort.findReviewActivities(any())).willReturn(List.of(manyLikes, manyComments));
 
     // When
-    popularReviewApplicationService.aggregatePopularReviews(PopularReviewPeriod.DAILY, BASE_DATE);
+    popularReviewApplicationService.aggregatePopularReviews(RankingPeriod.DAILY, BASE_DATE);
 
     // Then
     List<PopularReview> rankings = savedDailyRankings();
@@ -192,7 +191,7 @@ public class PopularReviewApplicationServiceTest {
     given(searchPort.findReviewActivities(any())).willReturn(List.of(active, inactive));
 
     // When
-    popularReviewApplicationService.aggregatePopularReviews(PopularReviewPeriod.DAILY, BASE_DATE);
+    popularReviewApplicationService.aggregatePopularReviews(RankingPeriod.DAILY, BASE_DATE);
 
     // Then
     List<PopularReview> rankings = savedDailyRankings();
@@ -211,7 +210,7 @@ public class PopularReviewApplicationServiceTest {
     given(searchPort.findReviewActivities(any())).willReturn(activities);
 
     // When
-    popularReviewApplicationService.aggregatePopularReviews(PopularReviewPeriod.DAILY, BASE_DATE);
+    popularReviewApplicationService.aggregatePopularReviews(RankingPeriod.DAILY, BASE_DATE);
 
     // Then: 댓글 25개짜리가 1위, 댓글 6개짜리가 20위
     List<PopularReview> rankings = savedDailyRankings();

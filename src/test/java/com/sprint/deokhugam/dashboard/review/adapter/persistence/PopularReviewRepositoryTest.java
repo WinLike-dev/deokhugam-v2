@@ -6,11 +6,12 @@ import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.comment.domain.Comment;
 import com.sprint.deokhugam.common.config.JpaConfig;
 import com.sprint.deokhugam.common.config.QuerydslConfig;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
+import com.sprint.deokhugam.common.ranking.RankingRange;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewDto;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewSearchCondition;
 import com.sprint.deokhugam.dashboard.review.application.dto.ReviewActivity;
 import com.sprint.deokhugam.dashboard.review.domain.PopularReview;
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.ReviewLike;
 import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
@@ -106,13 +107,13 @@ public class PopularReviewRepositoryTest {
     }
   }
 
-  private Map<UUID, ReviewActivity> activitiesByReviewId(PopularReviewPeriod.Range range) {
+  private Map<UUID, ReviewActivity> activitiesByReviewId(RankingRange range) {
     return searchAdapter.findReviewActivities(range).stream()
         .collect(Collectors.toMap(ReviewActivity::reviewId, Function.identity()));
   }
 
   private PopularReviewSearchCondition condition(
-      PopularReviewPeriod period, Sort.Direction direction, Long cursor, int limit) {
+      RankingPeriod period, Sort.Direction direction, Long cursor, int limit) {
     return new PopularReviewSearchCondition(
         period, direction, cursor, cursor == null ? null : Instant.now(), limit);
   }
@@ -122,12 +123,9 @@ public class PopularReviewRepositoryTest {
     Review first = persistReview("first");
     Review second = persistReview("second");
     Review third = persistReview("third");
-    entityManager.persist(
-        PopularReview.create(first.getId(), PopularReviewPeriod.DAILY, 1L, 1L, 5L));
-    entityManager.persist(
-        PopularReview.create(second.getId(), PopularReviewPeriod.DAILY, 2L, 1L, 2L));
-    entityManager.persist(
-        PopularReview.create(third.getId(), PopularReviewPeriod.DAILY, 3L, 1L, 0L));
+    entityManager.persist(PopularReview.create(first.getId(), RankingPeriod.DAILY, 1L, 1L, 5L));
+    entityManager.persist(PopularReview.create(second.getId(), RankingPeriod.DAILY, 2L, 1L, 2L));
+    entityManager.persist(PopularReview.create(third.getId(), RankingPeriod.DAILY, 3L, 1L, 0L));
     entityManager.flush();
     entityManager.clear();
     return List.of(first, second, third);
@@ -141,7 +139,7 @@ public class PopularReviewRepositoryTest {
 
     // When
     List<PopularReviewDto> result =
-        searchAdapter.search(condition(PopularReviewPeriod.DAILY, Sort.Direction.DESC, null, 2));
+        searchAdapter.search(condition(RankingPeriod.DAILY, Sort.Direction.DESC, null, 2));
 
     // Then
     assertThat(result).extracting(PopularReviewDto::rank).containsExactly(1L, 2L, 3L);
@@ -162,7 +160,7 @@ public class PopularReviewRepositoryTest {
 
     // When
     List<PopularReviewDto> result =
-        searchAdapter.search(condition(PopularReviewPeriod.DAILY, Sort.Direction.ASC, null, 10));
+        searchAdapter.search(condition(RankingPeriod.DAILY, Sort.Direction.ASC, null, 10));
 
     // Then
     assertThat(result).extracting(PopularReviewDto::rank).containsExactly(3L, 2L, 1L);
@@ -176,9 +174,9 @@ public class PopularReviewRepositoryTest {
 
     // When
     List<PopularReviewDto> descNext =
-        searchAdapter.search(condition(PopularReviewPeriod.DAILY, Sort.Direction.DESC, 1L, 10));
+        searchAdapter.search(condition(RankingPeriod.DAILY, Sort.Direction.DESC, 1L, 10));
     List<PopularReviewDto> ascNext =
-        searchAdapter.search(condition(PopularReviewPeriod.DAILY, Sort.Direction.ASC, 3L, 10));
+        searchAdapter.search(condition(RankingPeriod.DAILY, Sort.Direction.ASC, 3L, 10));
 
     // Then
     assertThat(descNext).extracting(PopularReviewDto::rank).containsExactly(2L, 3L);
@@ -192,13 +190,13 @@ public class PopularReviewRepositoryTest {
     List<Review> reviews = persistDailyRankings();
     Review weeklyReview = persistReview("weekly");
     entityManager.persist(
-        PopularReview.create(weeklyReview.getId(), PopularReviewPeriod.WEEKLY, 1L, 1L, 1L));
+        PopularReview.create(weeklyReview.getId(), RankingPeriod.WEEKLY, 1L, 1L, 1L));
     Review deleted = entityManager.find(Review.class, reviews.get(2).getId());
     deleted.softDelete();
     entityManager.flush();
     entityManager.clear();
     PopularReviewSearchCondition daily =
-        condition(PopularReviewPeriod.DAILY, Sort.Direction.DESC, null, 10);
+        condition(RankingPeriod.DAILY, Sort.Direction.DESC, null, 10);
 
     // When
     List<PopularReviewDto> result = searchAdapter.search(daily);
@@ -206,7 +204,7 @@ public class PopularReviewRepositoryTest {
 
     // Then
     assertThat(result).extracting(PopularReviewDto::rank).containsExactly(1L, 2L);
-    assertThat(result).extracting(PopularReviewDto::period).containsOnly(PopularReviewPeriod.DAILY);
+    assertThat(result).extracting(PopularReviewDto::period).containsOnly(RankingPeriod.DAILY);
     assertThat(count).isEqualTo(2L);
   }
 
@@ -222,7 +220,7 @@ public class PopularReviewRepositoryTest {
 
     // When
     Map<UUID, ReviewActivity> activities =
-        activitiesByReviewId(PopularReviewPeriod.ALL_TIME.rangeOf(LocalDate.now()));
+        activitiesByReviewId(RankingPeriod.ALL_TIME.rangeOf(LocalDate.now()));
 
     // Then
     ReviewActivity activity = activities.get(review.getId());
@@ -247,8 +245,7 @@ public class PopularReviewRepositoryTest {
 
     // When
     ReviewActivity activity =
-        activitiesByReviewId(PopularReviewPeriod.ALL_TIME.rangeOf(LocalDate.now()))
-            .get(review.getId());
+        activitiesByReviewId(RankingPeriod.ALL_TIME.rangeOf(LocalDate.now())).get(review.getId());
 
     // Then
     assertThat(activity.likeCount()).isZero();
@@ -267,7 +264,7 @@ public class PopularReviewRepositoryTest {
 
     // When
     Map<UUID, ReviewActivity> activities =
-        activitiesByReviewId(PopularReviewPeriod.ALL_TIME.rangeOf(LocalDate.now()));
+        activitiesByReviewId(RankingPeriod.ALL_TIME.rangeOf(LocalDate.now()));
 
     // Then
     assertThat(activities).doesNotContainKey(deletedReview.getId());
@@ -285,9 +282,8 @@ public class PopularReviewRepositoryTest {
 
     // 지난주 범위로 집계
     Instant now = Instant.now();
-    PopularReviewPeriod.Range lastWeek =
-        new PopularReviewPeriod.Range(
-            now.minus(14, ChronoUnit.DAYS), now.minus(7, ChronoUnit.DAYS));
+    RankingRange lastWeek =
+        new RankingRange.Between(now.minus(14, ChronoUnit.DAYS), now.minus(7, ChronoUnit.DAYS));
 
     // When
     Map<UUID, ReviewActivity> activities = activitiesByReviewId(lastWeek);
@@ -309,7 +305,7 @@ public class PopularReviewRepositoryTest {
 
     // When
     Map<UUID, ReviewActivity> activities =
-        activitiesByReviewId(PopularReviewPeriod.ALL_TIME.rangeOf(LocalDate.now()));
+        activitiesByReviewId(RankingPeriod.ALL_TIME.rangeOf(LocalDate.now()));
 
     // Then
     ReviewActivity likeOnly = activities.get(likeOnlyReview.getId());
@@ -327,22 +323,21 @@ public class PopularReviewRepositoryTest {
     // Given
     List<Review> reviews = persistDailyRankings();
     entityManager.persist(
-        PopularReview.create(reviews.get(0).getId(), PopularReviewPeriod.WEEKLY, 1L, 1L, 1L));
+        PopularReview.create(reviews.get(0).getId(), RankingPeriod.WEEKLY, 1L, 1L, 1L));
     entityManager.flush();
     entityManager.clear();
 
     // When
     persistenceAdapter.replaceAll(
-        PopularReviewPeriod.DAILY,
-        List.of(
-            PopularReview.create(reviews.get(1).getId(), PopularReviewPeriod.DAILY, 1L, 3L, 3L)));
+        RankingPeriod.DAILY,
+        List.of(PopularReview.create(reviews.get(1).getId(), RankingPeriod.DAILY, 1L, 3L, 3L)));
     entityManager.flush();
     entityManager.clear();
 
     // Then
     List<PopularReview> saved = popularReviewJpaRepository.findAll();
     assertThat(saved)
-        .filteredOn(popularReview -> popularReview.getPeriod() == PopularReviewPeriod.DAILY)
+        .filteredOn(popularReview -> popularReview.getPeriod() == RankingPeriod.DAILY)
         .singleElement()
         .satisfies(
             popularReview -> {
@@ -350,7 +345,7 @@ public class PopularReviewRepositoryTest {
               assertThat(popularReview.getRank()).isEqualTo(1L);
             });
     assertThat(saved)
-        .filteredOn(popularReview -> popularReview.getPeriod() == PopularReviewPeriod.WEEKLY)
+        .filteredOn(popularReview -> popularReview.getPeriod() == RankingPeriod.WEEKLY)
         .hasSize(1);
   }
 }

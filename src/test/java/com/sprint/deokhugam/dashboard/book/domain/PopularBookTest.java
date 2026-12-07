@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

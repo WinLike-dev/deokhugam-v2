@@ -1,7 +1,7 @@
 package com.sprint.deokhugam.dashboard.book.application.res;
 
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.dashboard.book.domain.PopularBook;
-import com.sprint.deokhugam.dashboard.book.domain.RankingPeriod;
 import java.time.Instant;
 import java.util.UUID;
 

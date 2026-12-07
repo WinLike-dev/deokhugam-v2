@@ -1,6 +1,6 @@
 package com.sprint.deokhugam.notification.application.provided.command;
 
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.notification.application.dto.NotificationDto;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.user.domain.User;
@@ -14,7 +14,7 @@ public interface NotificationCommand {
   // 댓글 알림 생성 (어떤 리뷰에, 누구한테, 댓글 단 사람 닉네임)
   NotificationDto createComment(Review review, User user, String actorNickname);
 
-  void createRank(Review review, User user, PopularReviewPeriod period, long rank);
+  void createRank(Review review, User user, RankingPeriod period, long rank);
 
   // 알림 하나를 확인 처리 (본인인가 확인)
   NotificationDto confirm(UUID notificationId, UUID userId);

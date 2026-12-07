@@ -1,6 +1,6 @@
 package com.sprint.deokhugam.notification.domain;
 
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import java.util.UUID;
 
 public sealed interface NotifyEvent
@@ -16,11 +16,11 @@ public sealed interface NotifyEvent
     return new Comment(reviewId, userId, actorName);
   }
 
-  static NotifyEvent ranked(UUID reviewId, PopularReviewPeriod period, long rank) {
+  static NotifyEvent ranked(UUID reviewId, RankingPeriod period, long rank) {
     return new Ranked(reviewId, period, rank);
   }
 
-  record Ranked(UUID reviewId, PopularReviewPeriod period, long rank) implements NotifyEvent {}
+  record Ranked(UUID reviewId, RankingPeriod period, long rank) implements NotifyEvent {}
 
   record Like(UUID reviewId, UUID userId, String actorName) implements NotifyEvent {}
 

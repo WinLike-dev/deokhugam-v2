@@ -2,19 +2,15 @@ package com.sprint.deokhugam.dashboard.review.application.dto;
 
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import java.time.Instant;
 import org.springframework.data.domain.Sort;
 
 public record PopularReviewSearchCondition(
-    PopularReviewPeriod period, Sort.Direction direction, Long cursor, Instant after, int limit) {
+    RankingPeriod period, Sort.Direction direction, Long cursor, Instant after, int limit) {
 
   public static PopularReviewSearchCondition toCondition(
-      PopularReviewPeriod period,
-      Sort.Direction direction,
-      String cursor,
-      Instant after,
-      Integer limit) {
+      RankingPeriod period, Sort.Direction direction, String cursor, Instant after, Integer limit) {
     if (period == null || direction == null || limit == null) {
       throw new BusinessException(
           CommonErrorCode.INVALID_INPUT, "period, direction, limit는 필수입니다.");

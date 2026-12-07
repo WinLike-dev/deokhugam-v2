@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import com.sprint.deokhugam.common.exception.BusinessException;
-import com.sprint.deokhugam.dashboard.review.domain.PopularReviewPeriod;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.notification.application.dto.NotificationDto;
 import com.sprint.deokhugam.notification.application.required.NotificationPersistencePort;
 import com.sprint.deokhugam.notification.domain.Notification;
@@ -60,7 +60,7 @@ class NotificationCommandServiceTest {
 
   @Test
   void 순위_알림은_기간과_순위를_저장한다() {
-    service.createRank(review, user, PopularReviewPeriod.WEEKLY, 2);
+    service.createRank(review, user, RankingPeriod.WEEKLY, 2);
     ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
     verify(port).save(captor.capture());
     assertThat(captor.getValue().getType()).isEqualTo(NotificationType.RANKED);

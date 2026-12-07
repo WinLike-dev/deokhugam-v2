@@ -2,7 +2,7 @@ package com.sprint.deokhugam.dashboard.book.application.provided.query;
 
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
-import com.sprint.deokhugam.dashboard.book.domain.RankingPeriod;
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import java.time.Instant;
 import org.springframework.data.domain.Sort;
 
