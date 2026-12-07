@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.sprint.deokhugam.book.domain.Book;
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.dashboard.book.application.required.PopularBookRepositoryPort;
 import com.sprint.deokhugam.dashboard.book.domain.PopularBook;
 import com.sprint.deokhugam.dashboard.book.domain.RankingPeriod;
@@ -37,6 +38,7 @@ class PopularBookRankingUseCaseServiceTest {
 
   @Mock ReviewFinder reviewFinder;
   @Mock PopularBookRepositoryPort repositoryPort;
+  @Mock CacheInvalidation cacheInvalidation;
   @InjectMocks PopularBookRankingUseCaseService service;
   @Captor ArgumentCaptor<List<PopularBook>> rankingsCaptor;
 

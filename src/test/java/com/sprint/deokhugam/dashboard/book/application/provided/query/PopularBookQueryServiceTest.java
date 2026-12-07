@@ -1,9 +1,11 @@
 package com.sprint.deokhugam.dashboard.book.application.provided.query;
 
+import static com.sprint.deokhugam.support.CacheTestSupport.disabledCache;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.sprint.deokhugam.book.domain.Book;
+import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.dashboard.book.application.required.PopularBookQueryPort;
 import com.sprint.deokhugam.dashboard.book.application.res.PopularBookResponse;
@@ -13,9 +15,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Sort;
@@ -25,7 +27,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 class PopularBookQueryServiceTest {
 
   @Mock PopularBookQueryPort queryPort;
-  @InjectMocks PopularBookQueryService service;
+  private PopularBookQueryService service;
+
+  @BeforeEach
+  void setUp() {
+    service = new PopularBookQueryService(queryPort, disabledCache(), new CacheTransactions());
+  }
 
   @Test
   void 집계_결과가_없으면_빈_페이지를_반환한다() {
@@ -88,6 +95,7 @@ class PopularBookQueryServiceTest {
     PopularBook second = ranking(2);
     PopularBook extra = ranking(3);
     when(queryPort.search(condition)).thenReturn(List.of(first, second, extra));
+    when(queryPort.count(condition)).thenReturn(5L);
 
     // when
     CursorPageResponse<PopularBookResponse> result =
@@ -96,6 +104,7 @@ class PopularBookQueryServiceTest {
     // then
     assertThat(result.content()).extracting(PopularBookResponse::rank).containsExactly(1L, 2L);
     assertThat(result.size()).isEqualTo(2);
+    assertThat(result.totalElements()).isEqualTo(5);
     assertThat(result.hasNext()).isTrue();
     assertThat(result.nextCursor()).isEqualTo("2");
     assertThat(result.nextAfter()).isEqualTo(second.getCreatedAt());

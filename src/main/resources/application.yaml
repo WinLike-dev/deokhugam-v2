@@ -53,6 +53,17 @@ aws:
     bucket: ${AWS_S3_BUCKET}
 
 app:
+  cache:
+    enabled: ${CACHE_ENABLED:true}
+    stampede-protection: ${CACHE_STAMPEDE_PROTECTION:true}
+    popular-books: 5m
+    popular-reviews: 5m
+    power-users: 5m
+    book-detail: 3m
+    jitter-ratio: 0.2
+    lock-lease: 5s
+    lock-wait: 3s
+    lock-poll-interval: 25ms
   oauth2:
     enabled: ${OAUTH2_ENABLED:false}
     code-ttl: 60s

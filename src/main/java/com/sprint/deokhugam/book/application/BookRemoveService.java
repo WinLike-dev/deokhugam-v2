@@ -5,6 +5,8 @@ import com.sprint.deokhugam.book.application.required.BookRepositoryPort;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.book.domain.BookDeletedEvent;
 import com.sprint.deokhugam.book.domain.exception.BookErrorCode;
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
+import com.sprint.deokhugam.common.cache.CacheRegion;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.dashboard.book.domain.BookDeletingEvent;
 import com.sprint.deokhugam.review.application.ReviewCleanupUseCase;
@@ -22,6 +24,7 @@ public class BookRemoveService implements BookRemover {
   private final BookRepositoryPort bookRepositoryPort;
   private final ApplicationEventPublisher eventPublisher;
   private final ReviewCleanupUseCase reviewCleanupUseCase;
+  private final CacheInvalidation cacheInvalidation;
 
   @Override
   public void delete(UUID bookId) {
@@ -32,6 +35,7 @@ public class BookRemoveService implements BookRemover {
     eventPublisher.publishEvent(BookDeletingEvent.of(bookId));
     // deletedAt만 찍는다. 변경 감지로 UPDATE 되고, 리뷰와 파일은 그대로 둔다
     book.softDelete();
+    cacheInvalidation.evict(CacheRegion.BOOK_DETAIL, bookId.toString());
   }
 
   @Override
@@ -49,6 +53,7 @@ public class BookRemoveService implements BookRemover {
     String thumbnailKey =
         book.getThumbnailUrl() == null ? null : ThumbnailKeys.keyOf(book.getThumbnailUrl());
     bookRepositoryPort.delete(book);
+    cacheInvalidation.evict(CacheRegion.BOOK_DETAIL, bookId.toString());
     // 파일은 커밋 뒤에 ThumbnailCleanupListener가 지운다. 키가 null이면 리스너가 건너뛴다
     eventPublisher.publishEvent(new BookDeletedEvent(thumbnailKey));
   }

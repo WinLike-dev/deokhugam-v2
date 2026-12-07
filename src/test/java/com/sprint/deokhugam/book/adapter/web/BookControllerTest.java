@@ -1,6 +1,8 @@
 package com.sprint.deokhugam.book.adapter.web;
 
+import static com.sprint.deokhugam.support.CacheTestSupport.disabledCache;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -25,6 +27,8 @@ import com.sprint.deokhugam.book.application.dto.BookInfoDto;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.book.domain.Isbn;
 import com.sprint.deokhugam.book.domain.IsbnExtractor;
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
+import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.exception.GlobalExceptionHandler;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -52,10 +56,18 @@ class BookControllerTest {
                   new BookWriterApplicationService(
                       thumbnailStoragePort,
                       new BookCreator(bookRepositoryPort),
-                      new BookUpdater(bookRepositoryPort, event -> {})),
-                  new BookRemoveService(bookRepositoryPort, event -> {}, reviewCommand),
+                      new BookUpdater(bookRepositoryPort, event -> {}),
+                      mock(CacheInvalidation.class)),
+                  new BookRemoveService(
+                      bookRepositoryPort,
+                      event -> {},
+                      reviewCommand,
+                      mock(CacheInvalidation.class)),
                   new BookQueryService(
-                      bookRepositoryPort, new FakeBookSearchPort(bookRepositoryPort)),
+                      bookRepositoryPort,
+                      new FakeBookSearchPort(bookRepositoryPort),
+                      disabledCache(),
+                      new CacheTransactions()),
                   new BookInfoService(bookProviderPort),
                   new IsbnRecognitionService(ocrTextPort, new IsbnExtractor())))
           .setControllerAdvice(new GlobalExceptionHandler())

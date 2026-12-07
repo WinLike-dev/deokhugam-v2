@@ -1,6 +1,10 @@
 package com.sprint.deokhugam.dashboard.book.application;
 
 import com.sprint.deokhugam.book.domain.Book;
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
+import com.sprint.deokhugam.common.cache.CacheRegion;
+import com.sprint.deokhugam.dashboard.book.application.provided.query.PopularBookQuery;
+import com.sprint.deokhugam.dashboard.book.application.provided.query.PopularBookSearchCondition;
 import com.sprint.deokhugam.dashboard.book.application.required.PopularBookRepositoryPort;
 import com.sprint.deokhugam.dashboard.book.domain.BookRankingCandidate;
 import com.sprint.deokhugam.dashboard.book.domain.PopularBook;
@@ -18,6 +22,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Sort.Direction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +35,8 @@ public class PopularBookRankingUseCaseService implements PopularBookRankingUseCa
   private final ReviewFinder reviewFinder;
 
   private final PopularBookRepositoryPort popularBookRepositoryPort;
+  private final PopularBookQuery popularBookQuery;
+  private final CacheInvalidation cacheInvalidation;
 
   /*
    1. 집계 결과 받아옴
@@ -56,6 +63,12 @@ public class PopularBookRankingUseCaseService implements PopularBookRankingUseCa
       List<PopularBook> rankings = toRankings(bookStatsList, sortedCandidates, period, baseDate);
 
       popularBookRepositoryPort.saveAll(rankings);
+      cacheInvalidation.refresh(
+          CacheRegion.POPULAR_BOOKS,
+          period + ":",
+          () ->
+              popularBookQuery.searchPopularBooksByPagination(
+                  new PopularBookSearchCondition(period, Direction.ASC, null, null, MAX_RANK)));
     } catch (RuntimeException e) {
       log.error(" ==== 도서 순위 집계 실패 ==== period = {} baseDate = {}", period, baseDate, e);
       throw e;

@@ -1,13 +1,18 @@
 package com.sprint.deokhugam.user.adapter.scheduler;
 
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
+import com.sprint.deokhugam.common.cache.CacheRegion;
+import com.sprint.deokhugam.user.application.dto.query.PowerUserSearchCond;
 import com.sprint.deokhugam.user.application.provided.command.UserActivityCommand;
 import com.sprint.deokhugam.user.application.provided.query.UserFinder;
+import com.sprint.deokhugam.user.domain.ranking.RankingPeriod;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Sort.Direction;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +25,7 @@ public class UserRankingScheduler {
 
   private final UserFinder userFinder;
   private final UserActivityCommand userCommand;
+  private final CacheInvalidation cacheInvalidation;
 
   @Scheduled(cron = "0 0 * * * *", zone = "Asia/Seoul")
   public void closeRanking() {
@@ -33,5 +39,14 @@ public class UserRankingScheduler {
         log.error("유저 순위 마감 실패. userId={}, date={}", userId, today, e);
       }
     }
+    cacheInvalidation.refresh(
+        CacheRegion.POWER_USERS,
+        "",
+        () -> {
+          for (RankingPeriod period : RankingPeriod.values()) {
+            userFinder.findPowerUsers(
+                new PowerUserSearchCond(period, Direction.DESC, null, null, 20));
+          }
+        });
   }
 }

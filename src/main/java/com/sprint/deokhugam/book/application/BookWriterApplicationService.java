@@ -6,6 +6,8 @@ import com.sprint.deokhugam.book.application.dto.BookUpdateRequest;
 import com.sprint.deokhugam.book.application.provided.command.BookWriterUseCase;
 import com.sprint.deokhugam.book.application.required.ThumbnailStoragePort;
 import com.sprint.deokhugam.book.domain.exception.BookErrorCode;
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
+import com.sprint.deokhugam.common.cache.CacheRegion;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import java.io.IOException;
 import java.util.Set;
@@ -27,6 +29,7 @@ public class BookWriterApplicationService implements BookWriterUseCase {
   private final ThumbnailStoragePort thumbnailStoragePort;
   private final BookCreator bookCreator;
   private final BookUpdater bookUpdater;
+  private final CacheInvalidation cacheInvalidation;
 
   @Override
   public BookDto create(BookCreateRequest request, MultipartFile thumbnailImage) {
@@ -44,7 +47,9 @@ public class BookWriterApplicationService implements BookWriterUseCase {
   public BookDto update(UUID bookId, BookUpdateRequest request, MultipartFile thumbnailImage) {
     String thumbnailUrl = uploadThumbnail(thumbnailImage);
     try {
-      return bookUpdater.update(bookId, request, thumbnailUrl);
+      BookDto updated = bookUpdater.update(bookId, request, thumbnailUrl);
+      cacheInvalidation.evict(CacheRegion.BOOK_DETAIL, bookId.toString());
+      return updated;
     } catch (RuntimeException e) {
       deleteUploaded(thumbnailUrl);
       throw e;

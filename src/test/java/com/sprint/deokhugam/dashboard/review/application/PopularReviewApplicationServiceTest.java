@@ -1,5 +1,6 @@
 package com.sprint.deokhugam.dashboard.review.application;
 
+import static com.sprint.deokhugam.support.CacheTestSupport.disabledCache;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -8,6 +9,8 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
+import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewDto;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewSearchCondition;
@@ -21,12 +24,12 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -47,7 +50,20 @@ public class PopularReviewApplicationServiceTest {
   // 알림 기능이 추가됨
   @Mock private ApplicationEventPublisher eventPublisher;
 
-  @InjectMocks private PopularReviewApplicationService popularReviewApplicationService;
+  @Mock private CacheInvalidation cacheInvalidation;
+  private PopularReviewApplicationService popularReviewApplicationService;
+
+  @BeforeEach
+  void setUp() {
+    popularReviewApplicationService =
+        new PopularReviewApplicationService(
+            searchPort,
+            persistencePort,
+            eventPublisher,
+            disabledCache(),
+            new CacheTransactions(),
+            cacheInvalidation);
+  }
 
   // replaceAll로 저장하려던 순위 목록을 붙잡아 둔다.
   @Captor private ArgumentCaptor<List<PopularReview>> rankingsCaptor;
