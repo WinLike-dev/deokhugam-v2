@@ -14,6 +14,7 @@ import com.sprint.deokhugam.review.adapter.persistence.ReviewJpaRepository;
 import com.sprint.deokhugam.review.adapter.persistence.ReviewLikeJpaRepository;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.ReviewLike;
+import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
 import com.sprint.deokhugam.user.adapter.persistence.UserJpaRepository;
 import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
@@ -25,9 +26,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 @AutoConfigureMockMvc
 @Transactional
 @ActiveProfiles("test")
+@Import(PostgresTestcontainersConfig.class)
 public class PopularReviewIntegrationTest {
 
   @Autowired private MockMvc mockMvc;
@@ -53,13 +54,6 @@ public class PopularReviewIntegrationTest {
   private Review popularReview;
   private Review normalReview;
   private int userSequence;
-
-  @DynamicPropertySource
-  static void configureProperties(DynamicPropertyRegistry registry) {
-    // repository test와 달리 특별히 지시하지 않는 이상 메인 DB 설정을 임의로 바꾸지 않기 때문에 URL을 H2로 강제 덮어쓰기
-    registry.add("spring.datasource.url", () -> "jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1");
-    registry.add("spring.jpa.properties.hibernate.globally_quoted_identifiers", () -> "false");
-  }
 
   // 테스트 시나리오
   // 1. 낮 동안 활동이 쌓인다 → 리뷰 2개에 좋아요·댓글이 달림

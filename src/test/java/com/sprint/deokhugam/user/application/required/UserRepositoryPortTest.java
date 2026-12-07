@@ -3,6 +3,7 @@ package com.sprint.deokhugam.user.application.required;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
 import com.sprint.deokhugam.user.application.dto.query.PowerUserSearchCond;
 import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
@@ -18,25 +19,18 @@ import java.util.UUID;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort.Direction;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * RUN_USER_POSTGRES_TESTS=true인 경우에만 실행한다. test 프로필은 로컬 deokhugam_test 스키마를 생성하므로 개발/운영 DB에는 실행하지
- * 않는다.
- */
-@SpringBootTest(
-    properties = {
-      "spring.datasource.url=jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/deokhugam_test"
-    })
+@SpringBootTest
 @ActiveProfiles("test")
-@EnabledIfEnvironmentVariable(named = "RUN_USER_POSTGRES_TESTS", matches = "true")
+@Import(PostgresTestcontainersConfig.class)
 @Tag("postgres")
 @Transactional
 class UserRepositoryPortTest {

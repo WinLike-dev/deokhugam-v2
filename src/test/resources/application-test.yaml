@@ -1,15 +1,16 @@
 spring:
-  config:
-    import: optional:file:.env[.properties]
-
   datasource:
-    url: jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/deokhugam_test
-    username: ${POSTGRES_USER:deokhugam}
-    password: ${POSTGRES_PASSWORD}
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
 
   jpa:
     hibernate:
-      ddl-auto: create
+      ddl-auto: validate
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
 
 # 테스트는 카카오를 부르지 않는다. 빈이 뜨기만 하면 되는 가짜 키
 kakao:

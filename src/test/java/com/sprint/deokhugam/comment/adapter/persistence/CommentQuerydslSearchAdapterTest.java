@@ -7,6 +7,7 @@ import com.sprint.deokhugam.comment.application.dto.CommentSearchCondition;
 import com.sprint.deokhugam.comment.domain.Comment;
 import com.sprint.deokhugam.common.config.QuerydslConfig;
 import com.sprint.deokhugam.review.domain.Review;
+import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
 import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
 import com.sprint.deokhugam.user.domain.User;
@@ -20,18 +21,23 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 @DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @EnableJpaAuditing
 @ActiveProfiles("test")
-@Import({CommentQuerydslSearchAdapter.class, QuerydslConfig.class, JacksonAutoConfiguration.class})
+@Import({
+  CommentQuerydslSearchAdapter.class,
+  QuerydslConfig.class,
+  JacksonAutoConfiguration.class,
+  PostgresTestcontainersConfig.class
+})
 public class CommentQuerydslSearchAdapterTest {
 
   private static final Instant OLD = Instant.parse("2026-11-01T00:00:00Z");
@@ -44,11 +50,6 @@ public class CommentQuerydslSearchAdapterTest {
   private Review review;
   private Review otherReview;
   private User user;
-
-  @DynamicPropertySource
-  static void configureProperties(DynamicPropertyRegistry registry) {
-    registry.add("spring.jpa.properties.hibernate.globally_quoted_identifiers", () -> "false");
-  }
 
   @BeforeEach
   void setUp() {

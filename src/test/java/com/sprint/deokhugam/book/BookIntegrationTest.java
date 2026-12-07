@@ -25,6 +25,7 @@ import com.sprint.deokhugam.review.adapter.persistence.ReviewJpaRepository;
 import com.sprint.deokhugam.review.adapter.persistence.ReviewLikeJpaRepository;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.ReviewLike;
+import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
 import com.sprint.deokhugam.user.adapter.persistence.UserJpaRepository;
 import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
@@ -41,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpMethod;
@@ -56,6 +58,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(PostgresTestcontainersConfig.class)
 @Transactional
 class BookIntegrationTest {
 

@@ -9,12 +9,14 @@ import com.sprint.deokhugam.book.application.provided.query.BookInfoFinder;
 import com.sprint.deokhugam.book.application.provided.query.IsbnRecognizer;
 import com.sprint.deokhugam.book.application.required.BookProviderPort;
 import com.sprint.deokhugam.book.application.required.OcrTextPort;
+import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -23,6 +25,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 // 트랜잭션은 스프링 프록시가 붙이므로 컨텍스트에서 확인한다
 @SpringBootTest
 @ActiveProfiles("test")
+@Import(PostgresTestcontainersConfig.class)
 class BookExternalCallTransactionTest {
 
   @MockitoBean private BookProviderPort bookProviderPort;

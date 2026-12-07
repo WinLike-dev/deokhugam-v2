@@ -9,6 +9,7 @@ import com.sprint.deokhugam.comment.domain.exception.CommentErrorCode;
 import com.sprint.deokhugam.common.config.QuerydslConfig;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.review.domain.Review;
+import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
 import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
 import com.sprint.deokhugam.user.domain.User;
@@ -21,21 +22,26 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 // Jpa 컴포넌트만 띄워주는 슬라이스 테스
 @DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 // Jpa 엔티티의 생성일, 수정일 등 자동 기록
 @EnableJpaAuditing
 // 프로필 환경 활성화
 @ActiveProfiles("test")
 // 자동으로 등록되지 않는 클래스나 설정 import
-@Import({CommentQuerydslRepository.class, QuerydslConfig.class, JacksonAutoConfiguration.class})
+@Import({
+  CommentQuerydslRepository.class,
+  QuerydslConfig.class,
+  JacksonAutoConfiguration.class,
+  PostgresTestcontainersConfig.class
+})
 public class CommentJpaRepositoryTest {
 
   @Autowired private CommentJpaRepository commentJpaRepository;
@@ -46,12 +52,6 @@ public class CommentJpaRepositoryTest {
   private Review otherReview;
   private User user;
   private User otherUser;
-
-  @DynamicPropertySource
-  static void configureProperties(DynamicPropertyRegistry registry) {
-    // 전역 따옴표("text")로 인한 DDL 테이블 생성 실패 해결를 위해 전역 따옴표 비활성화
-    registry.add("spring.jpa.properties.hibernate.globally_quoted_identifiers", () -> "false");
-  }
 
   @BeforeEach
   void setUp() {

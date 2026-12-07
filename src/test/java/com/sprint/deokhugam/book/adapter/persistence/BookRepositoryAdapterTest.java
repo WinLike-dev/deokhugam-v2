@@ -6,6 +6,7 @@ import com.sprint.deokhugam.book.application.required.UniqueConstraintViolationE
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.book.domain.Isbn;
 import com.sprint.deokhugam.common.config.JpaConfig;
+import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
 import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,12 @@ import org.springframework.test.context.ActiveProfiles;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
-@Import({JpaConfig.class, BookRepositoryAdapter.class, JacksonAutoConfiguration.class})
+@Import({
+  JpaConfig.class,
+  BookRepositoryAdapter.class,
+  JacksonAutoConfiguration.class,
+  PostgresTestcontainersConfig.class
+})
 class BookRepositoryAdapterTest {
 
   @Autowired private BookRepositoryAdapter bookRepositoryAdapter;

@@ -10,6 +10,7 @@ import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.book.domain.Isbn;
 import com.sprint.deokhugam.common.config.JpaConfig;
 import com.sprint.deokhugam.common.config.QuerydslConfig;
+import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -28,12 +29,13 @@ import org.springframework.test.context.ActiveProfiles;
 // BookSearchAdapter가 만드는 SQL만 검증한다. 컨트롤러·서비스는 띄우지 않는다
 @DataJpaTest // JPA 관련 빈만 띄우는 가벼운 테스트. 각 테스트는 트랜잭션 안에서 돌고 끝나면 롤백된다
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE) // H2로 바꾸지 않는다
-@ActiveProfiles("test") // application-test.yaml의 PostgreSQL(deokhugam_test)을 쓴다
+@ActiveProfiles("test")
 @Import({
   QuerydslConfig.class,
   JpaConfig.class,
   BookSearchAdapter.class,
-  JacksonAutoConfiguration.class
+  JacksonAutoConfiguration.class,
+  PostgresTestcontainersConfig.class
 }) // 자동으로 안 띄우는 빈
 class BookSearchAdapterTest {
 
