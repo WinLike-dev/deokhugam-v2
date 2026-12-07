@@ -64,6 +64,18 @@ app:
     lock-lease: 5s
     lock-wait: 3s
     lock-poll-interval: 25ms
+  # 동시성 제어 전략: optimistic-retry | pessimistic | redisson (근거: docs/performance/03-concurrency-lock-comparison.md)
+  # 도서 평점은 행 락 대기가 가장 짧았고, 핫 리뷰 좋아요는 Redisson만 커넥션 풀 고갈 없이 처리했다
+  lock:
+    book-rating-strategy: ${LOCK_BOOK_RATING_STRATEGY:pessimistic}
+    review-like-strategy: ${LOCK_REVIEW_LIKE_STRATEGY:redisson}
+    optimistic:
+      max-attempts: 20
+      initial-backoff: 10ms
+      max-backoff: 150ms
+    redisson:
+      wait-time: 5s
+      lease-time: -1ms
   oauth2:
     enabled: ${OAUTH2_ENABLED:false}
     code-ttl: 60s

@@ -43,6 +43,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.security:spring-security-oauth2-jose'
     implementation 'org.flywaydb:flyway-database-postgresql'
+    // 분산 락만 쓰므로 스타터 없이 RedissonClient를 직접 구성한다 (RedissonConfig)
+    implementation 'org.redisson:redisson:4.8.0'
     compileOnly 'org.projectlombok:lombok'
     runtimeOnly 'com.h2database:h2'
     runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
