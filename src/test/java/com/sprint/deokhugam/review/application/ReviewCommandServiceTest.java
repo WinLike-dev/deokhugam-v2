@@ -25,9 +25,11 @@ import com.sprint.deokhugam.review.application.required.ReviewQueryPort;
 import com.sprint.deokhugam.review.application.required.ReviewRepositoryPort;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.exception.ReviewErrorCode;
+import com.sprint.deokhugam.support.LockTestSupport;
 import com.sprint.deokhugam.user.application.provided.query.UserFinder;
 import com.sprint.deokhugam.user.domain.User;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,7 +74,8 @@ class ReviewCommandServiceTest {
             bookReviewStatsCommand,
             bookFinder,
             userFinder,
-            mock(ApplicationEventPublisher.class));
+            mock(ApplicationEventPublisher.class),
+            LockTestSupport.pessimistic());
 
     userId = UUID.randomUUID();
     bookId = UUID.randomUUID();
@@ -126,6 +129,7 @@ class ReviewCommandServiceTest {
   void 리뷰_수정_정상동작확인() {
     // given
     UUID reviewId = UUID.randomUUID();
+    when(reviewRepositoryPort.findBookIdById(reviewId)).thenReturn(Optional.of(bookId));
     when(reviewRepositoryPort.getByIdForUpdateOrThrow(reviewId)).thenReturn(review);
     log.info("리뷰 id - {}, 리뷰 내용 - {}", review.getId(), review.getContent());
 
@@ -144,6 +148,7 @@ class ReviewCommandServiceTest {
   void 리뷰_주인작성자_아니면실패() {
     // given
     UUID reviewId = UUID.randomUUID();
+    when(reviewRepositoryPort.findBookIdById(reviewId)).thenReturn(Optional.of(bookId));
     when(reviewRepositoryPort.getByIdForUpdateOrThrow(reviewId)).thenReturn(review);
 
     // when

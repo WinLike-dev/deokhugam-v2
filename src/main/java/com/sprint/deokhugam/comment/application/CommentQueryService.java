@@ -27,6 +27,11 @@ public class CommentQueryService implements CommentFinder {
   }
 
   @Override
+  public UUID getReviewIdIncludingDeleted(UUID commentId) {
+    return commentPersistencePort.getReviewIdIncludingDeleted(commentId);
+  }
+
+  @Override
   public List<Comment> findAllByUserId(UUID userId) {
     return commentPersistencePort.findAllByUserId(userId);
   }

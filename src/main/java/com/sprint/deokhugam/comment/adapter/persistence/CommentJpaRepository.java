@@ -6,6 +6,8 @@ import com.sprint.deokhugam.common.exception.BusinessException;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface CommentJpaRepository extends JpaRepository<Comment, UUID> {
 
@@ -13,6 +15,14 @@ public interface CommentJpaRepository extends JpaRepository<Comment, UUID> {
 
   default Comment findByIdOrThrow(UUID commentId) {
     return findByIdAndDeletedAtIsNull(commentId)
+        .orElseThrow(() -> new BusinessException(CommentErrorCode.NOT_FOUND));
+  }
+
+  @Query("select c.review.id from Comment c where c.id = :commentId")
+  Optional<UUID> findReviewIdById(@Param("commentId") UUID commentId);
+
+  default UUID getReviewIdIncludingDeletedOrThrow(UUID commentId) {
+    return findReviewIdById(commentId)
         .orElseThrow(() -> new BusinessException(CommentErrorCode.NOT_FOUND));
   }
 

@@ -202,7 +202,7 @@ class NotificationPersistencePortTest {
     Notification own = notification(TIME);
     User other = persist(newUser());
     Notification sameReview = notification(other, review, TIME);
-    Review otherReview = persist(Review.create(3, "다른 리뷰", user, review.getBook()));
+    Review otherReview = persist(Review.create(3, "다른 리뷰", user, persist(newBook())));
     Notification kept = notification(user, otherReview, TIME);
     port.deleteByReview(review.getId());
     em.clear();
@@ -214,8 +214,8 @@ class NotificationPersistencePortTest {
   @Test
   void 리뷰목록_벌크삭제와_빈목록은_지정하지않은_리뷰에_영향이_없다() {
     Notification first = notification(TIME);
-    Review secondReview = persist(Review.create(3, "두번째 리뷰", user, review.getBook()));
-    Review thirdReview = persist(Review.create(3, "세번째 리뷰", user, review.getBook()));
+    Review secondReview = persist(Review.create(3, "두번째 리뷰", user, persist(newBook())));
+    Review thirdReview = persist(Review.create(3, "세번째 리뷰", user, persist(newBook())));
     Notification second = notification(user, secondReview, TIME);
     Notification kept = notification(user, thirdReview, TIME);
     port.deleteByReviewIds(List.of());

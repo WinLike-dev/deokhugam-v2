@@ -12,6 +12,8 @@ import com.sprint.deokhugam.comment.domain.Comment;
 import com.sprint.deokhugam.comment.domain.exception.CommentErrorCode;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
+import com.sprint.deokhugam.common.lock.LockMetrics;
+import com.sprint.deokhugam.common.lock.LockResource;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.notification.domain.NotifyEvent;
 import com.sprint.deokhugam.review.application.provided.command.ReviewCommand;
@@ -22,6 +24,7 @@ import com.sprint.deokhugam.user.domain.User;
 import com.sprint.deokhugam.user.domain.ranking.ActivityEvent;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -42,6 +45,7 @@ public class CommentApplicationService implements CommentUseCase {
 
   private final CommentSearchPort commentSearchPort;
   private final ApplicationEventPublisher eventPublisher;
+  private final LockMetrics lockMetrics;
 
   @Override
   @Transactional
@@ -81,10 +85,11 @@ public class CommentApplicationService implements CommentUseCase {
   @Override
   @Transactional
   public void softDelete(UUID commentId, UUID userId) {
+    Optional<Review> review = lockReviewOf(commentId);
     Comment comment = getVerifiedComment(commentId, userId);
 
     comment.softDelete();
-    decreaseCommentCount(comment.getReview());
+    review.ifPresent(this::decreaseCommentCount);
   }
 
   @Override
@@ -96,6 +101,7 @@ public class CommentApplicationService implements CommentUseCase {
   @Override
   @Transactional
   public void hardDelete(UUID commentId, UUID userId, boolean isAdmin) {
+    Optional<Review> review = lockReviewOf(commentId);
     // 논리 삭제된 댓글까지 찾는다
     Comment comment = commentFinder.findByIdIncludingDeleted(commentId);
     if (!isAdmin) {
@@ -103,10 +109,18 @@ public class CommentApplicationService implements CommentUseCase {
     }
 
     if (!comment.isDeleted()) {
-      decreaseCommentCount(comment.getReview());
+      review.ifPresent(this::decreaseCommentCount);
     }
 
     commentCommand.hardDelete(comment.getId());
+  }
+
+  // 작성(create)과 같은 리뷰 행 락을 먼저 잡고 댓글을 읽어야 같은 댓글을 두 번 빼지 않는다
+  // 리뷰가 논리 삭제됐으면 댓글 수를 관리하지 않으므로 빈 값
+  private Optional<Review> lockReviewOf(UUID commentId) {
+    UUID reviewId = commentFinder.getReviewIdIncludingDeleted(commentId);
+    return lockMetrics.timeRowLock(
+        LockResource.COMMENT_DELETE, () -> reviewFinder.findByIdForUpdate(reviewId));
   }
 
   private Comment getVerifiedComment(UUID commentId, UUID userId) {

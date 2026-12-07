@@ -32,6 +32,10 @@ public interface ReviewJpaRepository extends JpaRepository<Review, UUID> {
     """)
   boolean existsActiveReview(UUID userId, UUID bookId);
 
+  // 논리 삭제된 리뷰도 찾는다. 락을 걸기 전에 도서 ID만 필요할 때
+  @Query("select r.book.id from Review r where r.id = :reviewId")
+  Optional<UUID> findBookIdById(@Param("reviewId") UUID reviewId);
+
   /*
    연관 서브쿼리 - from / 스칼라쿼리로 count 값 계산 / 벌크 업데이트
   */

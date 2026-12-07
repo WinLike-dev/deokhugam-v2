@@ -6,11 +6,17 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ReviewRepositoryPort {
+  // 바로 INSERT 한다. 같은 도서에 활성 리뷰가 이미 있으면 ALREADY_EXISTS
   Review save(Review review);
 
   Review getByIdOrThrow(UUID reviewId);
 
   Review getByIdForUpdateOrThrow(UUID reviewId);
+
+  Optional<Review> findByIdForUpdate(UUID reviewId);
+
+  // 논리 삭제된 리뷰도 포함
+  Optional<UUID> findBookIdById(UUID reviewId);
 
   Optional<Review> getByIdIncludingDeleted(UUID reviewId);
 

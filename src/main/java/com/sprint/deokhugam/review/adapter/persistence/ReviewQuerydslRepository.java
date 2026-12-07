@@ -102,7 +102,7 @@ public class ReviewQuerydslRepository {
     queryFactory
         .update(review)
         .set(review.commentCount, review.commentCount.subtract(1))
-        .where(review.id.eq(reviewId), review.deletedAt.isNull())
+        .where(review.id.eq(reviewId), review.deletedAt.isNull(), review.commentCount.gt(0))
         .execute();
   }
 

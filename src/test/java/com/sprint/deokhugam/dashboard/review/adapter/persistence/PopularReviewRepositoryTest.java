@@ -89,8 +89,9 @@ public class PopularReviewRepositoryTest {
     return entityManager.persist(user);
   }
 
+  // 같은 도서의 활성 리뷰는 사용자당 하나라서 리뷰마다 작성자를 새로 만든다
   private Review persistReview(String content) {
-    return entityManager.persist(Review.create(4, content, writer, book));
+    return entityManager.persist(Review.create(4, content, persistUser(), book));
   }
 
   private void persistLikes(Review review, int count) {
@@ -147,7 +148,7 @@ public class PopularReviewRepositoryTest {
     PopularReviewDto first = result.get(0);
     assertThat(first.reviewId()).isEqualTo(reviews.get(0).getId());
     assertThat(first.bookTitle()).isEqualTo("testTitle");
-    assertThat(first.userNickname()).isEqualTo(writer.getNickname());
+    assertThat(first.userNickname()).isEqualTo(reviews.get(0).getUser().getNickname());
     assertThat(first.reviewContent()).isEqualTo("first");
     assertThat(first.reviewRating()).isEqualTo(4.0);
     assertThat(first.score()).isEqualTo(PopularReview.calculateScore(1L, 5L));

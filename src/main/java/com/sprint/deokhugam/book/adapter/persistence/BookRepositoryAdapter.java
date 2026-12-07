@@ -45,6 +45,11 @@ public class BookRepositoryAdapter implements BookRepositoryPort {
   }
 
   @Override
+  public Optional<Book> findByIdForUpdate(UUID bookId) {
+    return bookJpaRepository.findByIdForUpdate(bookId);
+  }
+
+  @Override
   public Optional<Book> findById(UUID bookId) {
     return bookJpaRepository.findById(bookId);
   }

@@ -20,6 +20,7 @@ import com.sprint.deokhugam.comment.domain.Comment;
 import com.sprint.deokhugam.comment.domain.exception.CommentErrorCode;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
+import com.sprint.deokhugam.common.lock.LockMetrics;
 import com.sprint.deokhugam.notification.domain.NotifyEvent;
 import com.sprint.deokhugam.review.application.provided.command.ReviewCommand;
 import com.sprint.deokhugam.review.application.provided.query.ReviewFinder;
@@ -29,7 +30,9 @@ import com.sprint.deokhugam.user.application.provided.query.UserFinder;
 import com.sprint.deokhugam.user.domain.User;
 import com.sprint.deokhugam.user.domain.exception.UserErrorCode;
 import com.sprint.deokhugam.user.domain.ranking.ActivityEvent;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -51,6 +55,7 @@ public class CommentApplicationServiceTest {
   @Mock private Review review;
   @Mock private User user;
   @Mock private ApplicationEventPublisher eventPublisher;
+  @Spy private LockMetrics lockMetrics = new LockMetrics(new SimpleMeterRegistry());
 
   @InjectMocks private CommentApplicationService commentApplicationService;
 
@@ -201,6 +206,8 @@ public class CommentApplicationServiceTest {
 
     Comment comment = Comment.create(review, user, "testCreateContent");
     given(commentFinder.findById(commentId)).willReturn(comment);
+    given(commentFinder.getReviewIdIncludingDeleted(commentId)).willReturn(reviewId);
+    given(reviewFinder.findByIdForUpdate(reviewId)).willReturn(Optional.of(review));
 
     // When
     commentApplicationService.softDelete(commentId, userId);
@@ -219,6 +226,8 @@ public class CommentApplicationServiceTest {
 
     Comment comment = Comment.create(review, user, "testCreateContent");
     given(commentFinder.findById(commentId)).willReturn(comment);
+    given(commentFinder.getReviewIdIncludingDeleted(commentId)).willReturn(reviewId);
+    given(reviewFinder.findByIdForUpdate(reviewId)).willReturn(Optional.of(review));
 
     // When
     commentApplicationService.softDelete(commentId, userId);
@@ -260,6 +269,8 @@ public class CommentApplicationServiceTest {
     given(comment.getId()).willReturn(commentId);
 
     given(commentFinder.findByIdIncludingDeleted(commentId)).willReturn(comment);
+    given(commentFinder.getReviewIdIncludingDeleted(commentId)).willReturn(reviewId);
+    given(reviewFinder.findByIdForUpdate(reviewId)).willReturn(Optional.of(review));
     willDoNothing().given(commentCommand).hardDelete(commentId);
 
     // When

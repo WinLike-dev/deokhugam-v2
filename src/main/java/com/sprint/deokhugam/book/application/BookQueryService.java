@@ -40,6 +40,14 @@ public class BookQueryService implements BookFinder {
   }
 
   @Override
+  @Transactional
+  public Book findByIdForUpdate(UUID bookId) {
+    return bookRepositoryPort
+        .findByIdForUpdate(bookId)
+        .orElseThrow(() -> new BusinessException(BookErrorCode.NOT_FOUND, "bookId=" + bookId));
+  }
+
+  @Override
   public BookDto getById(UUID bookId) {
     return cache.get(
         CacheRegion.BOOK_DETAIL,

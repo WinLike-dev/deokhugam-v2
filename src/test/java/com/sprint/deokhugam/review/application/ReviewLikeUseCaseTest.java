@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.common.exception.BusinessException;
+import com.sprint.deokhugam.common.lock.LockTemplate;
 import com.sprint.deokhugam.notification.domain.NotifyEvent;
 import com.sprint.deokhugam.review.application.dto.res.ReviewLikeResponse;
 import com.sprint.deokhugam.review.application.required.ReviewLikeRepositoryPort;
@@ -17,6 +18,7 @@ import com.sprint.deokhugam.review.application.required.ReviewRepositoryPort;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.ReviewLike;
 import com.sprint.deokhugam.review.domain.exception.ReviewErrorCode;
+import com.sprint.deokhugam.support.LockTestSupport;
 import com.sprint.deokhugam.user.application.provided.query.UserFinder;
 import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
@@ -28,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -39,6 +42,7 @@ class ReviewLikeUseCaseTest {
   @Mock UserFinder userFinder;
   @Mock org.springframework.context.ApplicationEventPublisher eventPublisher;
 
+  @Spy LockTemplate lockTemplate = LockTestSupport.pessimistic();
   @InjectMocks ReviewApplicationService reviewApplicationService;
 
   private UUID userId;
