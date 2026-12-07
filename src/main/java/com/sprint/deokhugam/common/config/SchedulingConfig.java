@@ -11,7 +11,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 //   @Scheduled(cron = "0 5 0 * * *", zone = "Asia/Seoul") // 매일 00:05
 //   public void run() { dashboardService.aggregate(LocalDate.now(SEOUL).minusDays(1)); }
 // - 스케줄러 메서드는 서비스 메서드를 부르기만 한다. 테스트는 서비스 메서드를 직접 부른다.
-// - 실행 스레드가 1개라 작업은 하나씩 차례로 돈다. 로그의 [scheduler-1]로 구분한다.
+// - 실행 스레드는 4개다(spring.task.scheduling.pool.size). 로그의 [scheduler-N]으로 구분한다.
+// - 여러 인스턴스에서 한 번만 돌아야 하는 배치는 BatchScheduleLock을 거친다.
 @Configuration
 @EnableScheduling
 @Profile("!test")

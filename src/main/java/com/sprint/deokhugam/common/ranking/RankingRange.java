@@ -1,4 +1,4 @@
-package com.sprint.deokhugam.dashboard.book.domain;
+package com.sprint.deokhugam.common.ranking;
 
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;

@@ -1,7 +1,7 @@
 package com.sprint.deokhugam.user.adapter.dto.res;
 
+import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.user.application.dto.result.PowerUserResult;
-import com.sprint.deokhugam.user.domain.ranking.RankingPeriod;
 import java.time.Instant;
 import java.util.UUID;
 
