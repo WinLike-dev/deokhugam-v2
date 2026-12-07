@@ -25,6 +25,11 @@ public class ReviewQueryService implements ReviewFinder {
   }
 
   @Override
+  public Optional<Review> findActiveById(UUID reviewId) {
+    return reviewRepositoryPort.findActiveById(reviewId);
+  }
+
+  @Override
   @Transactional
   public Review getByIdForUpdateOrThrow(UUID reviewId) {
     return reviewRepositoryPort.getByIdForUpdateOrThrow(reviewId);

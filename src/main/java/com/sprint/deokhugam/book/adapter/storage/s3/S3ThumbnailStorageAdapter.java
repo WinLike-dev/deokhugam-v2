@@ -42,10 +42,15 @@ public class S3ThumbnailStorageAdapter implements ThumbnailStoragePort {
   @Override
   public void delete(String key) {
     try {
-      s3Client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
+      deleteOrThrow(key);
     } catch (SdkException e) {
       // 삭제 실패는 되돌릴 게 없어서 로그만 남긴다
       log.warn("썸네일 삭제 실패: {} ({})", key, e.getMessage());
     }
+  }
+
+  @Override
+  public void deleteOrThrow(String key) {
+    s3Client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
   }
 }

@@ -12,17 +12,15 @@ import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
 import com.sprint.deokhugam.user.domain.User;
 import com.sprint.deokhugam.user.domain.exception.UserErrorCode;
-import com.sprint.deokhugam.user.domain.ranking.ActivityEvent;
 import com.sprint.deokhugam.user.domain.ranking.Period;
 import com.sprint.deokhugam.user.domain.ranking.PeriodStats;
+import com.sprint.deokhugam.user.domain.ranking.UserActivityEvent;
 import com.sprint.deokhugam.user.domain.ranking.UserActivityMetrics;
 import com.sprint.deokhugam.user.domain.ranking.UserRankingStats;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Predicate;
-import java.util.function.UnaryOperator;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
@@ -92,53 +90,66 @@ public class UserCommandService implements UserCommand, UserActivityCommand {
   }
 
   @Override
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public void apply(ActivityEvent event) {
+  public void apply(UserActivityEvent event) {
     if (event == null) {
       throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     }
 
     LocalDate occurredOn = event.occurredAt().atZone(SEOUL).toLocalDate();
+    boolean author =
+        switch (event.role()) {
+          case UserActivityEvent.AUTHOR -> true;
+          case UserActivityEvent.ACTOR -> false;
+          case null, default -> throw new IllegalArgumentException("알 수 없는 활동 역할: " + event.role());
+        };
 
-    // 마감과 활동 누적이 같은 통계를 덮어쓰지 않도록 ID 순서로 잠근다
-    userRepositoryPort.lockRankingUsers(event.actorId(), event.authorId());
-    switch (event) {
-      case ActivityEvent.LikeAdded e -> {
-        LocalDate reviewCreatedOn = e.reviewCreatedAt().atZone(SEOUL).toLocalDate();
+    // 마감과 활동 누적이 같은 통계를 덮어쓰지 않도록 대상을 잠그고 조회한다
+    User user = userRepositoryPort.findByIdForUpdate(event.targetUserId()).orElse(null);
+    if (user == null || user.isDeleted()) {
+      return;
+    }
 
-        // 좋아요를 누른 사람의 참여 지표
-        updateUser(
-            e.actorId(),
-            occurredOn,
-            period -> true,
-            metrics -> metrics.changeParticipatedLikeCount(1));
+    UserRankingStats stats = user.getRankingStats();
 
-        // 해당 기간에 작성한 리뷰의 기여도
-        updateUser(
-            e.authorId(),
-            occurredOn,
-            period -> period.covers(reviewCreatedOn),
-            metrics -> metrics.changeReviewLikeCount(1));
-      }
+    if (stats == null) {
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+    }
 
-      case ActivityEvent.CommentAdded e -> {
-        LocalDate reviewCreatedOn = e.reviewCreatedAt().atZone(SEOUL).toLocalDate();
+    // 자정 직후 마감 전에 어제 이벤트가 도착해도 버리지 않는다. 미래 날짜만 막는다
+    if (occurredOn.isAfter(stats.current().daily().date())) {
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+    }
 
-        // 댓글을 작성한 사람의 참여 지표
-        updateUser(
-            e.actorId(),
-            occurredOn,
-            period -> true,
-            metrics -> metrics.changeParticipatedCommentCount(1));
+    // 작성자 지표는 리뷰를 쓴 날이 속한 기간에만 더한다
+    LocalDate reviewCreatedOn = author ? event.reviewCreatedAt().atZone(SEOUL).toLocalDate() : null;
 
-        // 해당 기간에 작성한 리뷰의 기여도
-        updateUser(
-            e.authorId(),
-            occurredOn,
-            period -> period.covers(reviewCreatedOn),
-            metrics -> metrics.changeReviewCommentCount(1));
+    PeriodStats current = stats.current();
+    PeriodStats updatedCurrent = current;
+
+    for (Period period :
+        List.of(current.daily(), current.weekly(), current.monthly(), current.allTime())) {
+      if (period.covers(occurredOn) && (!author || period.covers(reviewCreatedOn))) {
+        updatedCurrent =
+            updatedCurrent.withPeriod(
+                period.withMetrics(applyAction(period.metrics(), event.action(), author)));
       }
     }
+
+    user.updateRankingStats(
+        new UserRankingStats(updatedCurrent, stats.published(), stats.lastPublished()));
+  }
+
+  private UserActivityMetrics applyAction(
+      UserActivityMetrics metrics, String action, boolean author) {
+    return switch (action) {
+      case UserActivityEvent.LIKE_ADDED ->
+          author ? metrics.changeReviewLikeCount(1) : metrics.changeParticipatedLikeCount(1);
+      case UserActivityEvent.LIKE_REMOVED ->
+          author ? metrics.changeReviewLikeCount(-1) : metrics.changeParticipatedLikeCount(-1);
+      case UserActivityEvent.COMMENT_ADDED ->
+          author ? metrics.changeReviewCommentCount(1) : metrics.changeParticipatedCommentCount(1);
+      default -> throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+    };
   }
 
   @Override
@@ -157,42 +168,5 @@ public class UserCommandService implements UserCommand, UserActivityCommand {
     }
 
     user.updateRankingStats(stats.close(date));
-  }
-
-  private void updateUser(
-      UUID userId,
-      LocalDate occurredOn,
-      Predicate<Period> condition,
-      UnaryOperator<UserActivityMetrics> updater) {
-    User user =
-        userRepositoryPort
-            .findById(userId)
-            .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_INPUT));
-
-    UserRankingStats stats = user.getRankingStats();
-
-    if (stats == null) {
-      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
-    }
-
-    // 날짜가 맞지 않는데 활동을 누적하거나 버리지 않도록 검사
-    if (!stats.current().daily().covers(occurredOn)) {
-      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
-    }
-
-    PeriodStats current = stats.current();
-    PeriodStats updatedCurrent = current;
-
-    for (Period period :
-        List.of(current.daily(), current.weekly(), current.monthly(), current.allTime())) {
-      if (period.covers(occurredOn) && condition.test(period)) {
-        UserActivityMetrics updatedMetrics = updater.apply(period.metrics());
-
-        updatedCurrent = updatedCurrent.withPeriod(period.withMetrics(updatedMetrics));
-      }
-    }
-
-    user.updateRankingStats(
-        new UserRankingStats(updatedCurrent, stats.published(), stats.lastPublished()));
   }
 }

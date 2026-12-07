@@ -25,6 +25,10 @@ public interface UserJpaRepository extends JpaRepository<User, UUID> {
   @Query("select u from User u where u.id in (:actorId, :authorId) order by u.id")
   List<User> lockRankingUsers(UUID actorId, UUID authorId);
 
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select u from User u where u.id = :id")
+  Optional<User> findByIdForUpdate(UUID id);
+
   boolean existsByEmail(Email email);
 
   Optional<User> findByEmail(Email email);

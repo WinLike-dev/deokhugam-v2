@@ -11,6 +11,8 @@ public interface ReviewRepositoryPort {
 
   Review getByIdOrThrow(UUID reviewId);
 
+  Optional<Review> findActiveById(UUID reviewId);
+
   Review getByIdForUpdateOrThrow(UUID reviewId);
 
   Optional<Review> findByIdForUpdate(UUID reviewId);

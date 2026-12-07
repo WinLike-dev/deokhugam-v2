@@ -9,6 +9,7 @@ import com.sprint.deokhugam.common.batch.SnapshotIds;
 import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.common.cache.CacheRegion;
 import com.sprint.deokhugam.common.exception.BusinessException;
+import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
 import com.sprint.deokhugam.common.ranking.RankingPeriod;
 import com.sprint.deokhugam.common.ranking.RankingRange;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewSearchCondition;
@@ -33,7 +34,6 @@ import org.springframework.batch.infrastructure.item.database.JdbcCursorItemRead
 import org.springframework.batch.infrastructure.item.database.builder.JdbcCursorItemReaderBuilder;
 import org.springframework.batch.infrastructure.repeat.RepeatStatus;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.TransientDataAccessException;
@@ -172,9 +172,9 @@ public class PopularReviewBatchConfig {
   @StepScope
   public PopularReviewSnapshotWriter popularReviewWriter(
       JdbcTemplate jdbcTemplate,
-      ApplicationEventPublisher events,
+      DomainEventPublisher publisher,
       @Value("#{jobParameters['period']}") String period) {
-    return new PopularReviewSnapshotWriter(jdbcTemplate, events, RankingPeriod.valueOf(period));
+    return new PopularReviewSnapshotWriter(jdbcTemplate, publisher, RankingPeriod.valueOf(period));
   }
 
   @Bean

@@ -14,20 +14,22 @@ import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
 import com.sprint.deokhugam.common.lock.LockMetrics;
 import com.sprint.deokhugam.common.lock.LockResource;
+import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
+import com.sprint.deokhugam.common.outbox.EventTopics;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.notification.domain.NotifyEvent;
 import com.sprint.deokhugam.review.application.provided.command.ReviewCommand;
 import com.sprint.deokhugam.review.application.provided.query.ReviewFinder;
 import com.sprint.deokhugam.review.domain.Review;
+import com.sprint.deokhugam.review.domain.ReviewEvent;
 import com.sprint.deokhugam.user.application.provided.query.UserFinder;
 import com.sprint.deokhugam.user.domain.User;
-import com.sprint.deokhugam.user.domain.ranking.ActivityEvent;
+import com.sprint.deokhugam.user.domain.ranking.UserActivityEvent;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,7 +46,7 @@ public class CommentApplicationService implements CommentUseCase {
   private final ReviewCommand reviewCommand;
 
   private final CommentSearchPort commentSearchPort;
-  private final ApplicationEventPublisher eventPublisher;
+  private final DomainEventPublisher eventPublisher;
   private final LockMetrics lockMetrics;
 
   @Override
@@ -57,18 +59,27 @@ public class CommentApplicationService implements CommentUseCase {
     Comment savedComment = commentCommand.createComment(comment);
     reviewCommand.increaseReviewCommentCount(review.getId());
 
-    eventPublisher.publishEvent(
-        NotifyEvent.comment(
-            createRequest.reviewId(), review.getUser().getId(), user.getNickname()));
+    UUID authorId = review.getUser().getId();
+    Instant now = Instant.now();
 
-    eventPublisher.publishEvent(
-        ActivityEvent.CommentAdded(
-            UUID.randomUUID(),
-            createRequest.reviewId(),
-            review.getUser().getId(),
+    publishReview(ReviewEvent.statsUpdated(review.getId()));
+    publishNotification(
+        NotifyEvent.comment(review.getId(), authorId, user.getNickname()), authorId);
+    publishActivity(
+        UserActivityEvent.ofActor(
+            UserActivityEvent.COMMENT_ADDED,
             user.getId(),
+            review.getId(),
             review.getCreatedAt(),
-            Instant.now()));
+            now));
+    publishActivity(
+        UserActivityEvent.ofAuthor(
+            UserActivityEvent.COMMENT_ADDED,
+            authorId,
+            user.getId(),
+            review.getId(),
+            review.getCreatedAt(),
+            now));
 
     return CommentDto.from(savedComment);
   }
@@ -138,6 +149,7 @@ public class CommentApplicationService implements CommentUseCase {
   private void decreaseCommentCount(Review review) {
     if (review.getCommentCount() > 0) {
       reviewCommand.decreaseReviewCommentCount(review.getId());
+      publishReview(ReviewEvent.statsUpdated(review.getId()));
     }
   }
 
@@ -187,5 +199,25 @@ public class CommentApplicationService implements CommentUseCase {
       List<CommentDto> responses, CommentSearchCondition condition, long totalElements) {
     return CursorPageResponse.of(
         responses, condition.limit(), CommentDto::createdAt, CommentDto::createdAt, totalElements);
+  }
+
+  private void publishReview(ReviewEvent event) {
+    String id = event.reviewId().toString();
+    eventPublisher.publish(EventTopics.REVIEW, id, event.eventType(), "review", id, event);
+  }
+
+  private void publishNotification(NotifyEvent event, UUID recipientId) {
+    eventPublisher.publish(
+        EventTopics.NOTIFICATION,
+        recipientId.toString(),
+        event.eventType(),
+        "review",
+        event.reviewId().toString(),
+        event);
+  }
+
+  private void publishActivity(UserActivityEvent event) {
+    String id = event.targetUserId().toString();
+    eventPublisher.publish(EventTopics.USER_ACTIVITY, id, "USER_ACTIVITY", "user", id, event);
   }
 }

@@ -2,8 +2,11 @@ package com.sprint.deokhugam.review.application;
 
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.comment.application.provided.command.CommentCommand;
+import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
+import com.sprint.deokhugam.common.outbox.EventTopics;
 import com.sprint.deokhugam.review.application.required.ReviewLikeRepositoryPort;
 import com.sprint.deokhugam.review.application.required.ReviewRepositoryPort;
+import com.sprint.deokhugam.review.domain.ReviewEvent;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +21,7 @@ public class ReviewCleanupService implements ReviewCleanupUseCase {
   private final ReviewRepositoryPort reviewRepositoryPort;
   private final ReviewLikeRepositoryPort reviewLikeRepositoryPort;
   private final CommentCommand commentCommand;
+  private final DomainEventPublisher eventPublisher;
 
   @Override
   @Transactional
@@ -28,7 +32,7 @@ public class ReviewCleanupService implements ReviewCleanupUseCase {
     // FK 자식부터 지운다: 좋아요, 댓글, 그다음 리뷰
     reviewLikeRepositoryPort.deleteAllByReviewIds(reviewIds);
     commentCommand.deleteAllByReviewIds(reviewIds);
-    return reviewRepositoryPort.deleteAllByIds(reviewIds);
+    return deleteAndPublish(reviewIds);
   }
 
   /*
@@ -58,7 +62,7 @@ public class ReviewCleanupService implements ReviewCleanupUseCase {
       reviewLikeRepositoryPort.deleteAllByReviewIds(reviewIds);
 
       stage = "리뷰 삭제";
-      return reviewRepositoryPort.deleteAllByIds(reviewIds);
+      return deleteAndPublish(reviewIds);
     } catch (RuntimeException e) {
       log.error(
           "탈퇴 사용자 리뷰 최종 정리 실패 -- userID = {}, 실패영역 = {}, 삭제 리뷰 수 = {}",
@@ -68,5 +72,17 @@ public class ReviewCleanupService implements ReviewCleanupUseCase {
           e);
       throw e;
     }
+  }
+
+  private long deleteAndPublish(List<UUID> reviewIds) {
+    long deleted = reviewRepositoryPort.deleteAllByIds(reviewIds);
+    if (deleted > 0) {
+      for (UUID reviewId : reviewIds) {
+        String id = reviewId.toString();
+        ReviewEvent event = ReviewEvent.hardDeleted(reviewId);
+        eventPublisher.publish(EventTopics.REVIEW, id, event.eventType(), "review", id, event);
+      }
+    }
+    return deleted;
   }
 }

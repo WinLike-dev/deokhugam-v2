@@ -41,6 +41,11 @@ public class UserRepositoryPortAdapter implements UserRepositoryPort {
   }
 
   @Override
+  public Optional<User> findByIdForUpdate(UUID userId) {
+    return userJpaRepository.findByIdForUpdate(userId);
+  }
+
+  @Override
   public void lockRankingUsers(UUID actorId, UUID authorId) {
     userJpaRepository.lockRankingUsers(actorId, authorId);
   }
