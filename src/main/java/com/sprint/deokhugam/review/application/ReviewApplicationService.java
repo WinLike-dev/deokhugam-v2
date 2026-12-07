@@ -72,7 +72,8 @@ public class ReviewApplicationService implements ReviewUseCase {
   @Transactional(readOnly = true)
   public ReviewResponse getReviewDetail(UUID reviewId, UUID requestUserId) {
     Review review = reviewQueryPort.getByIdOrThrow(reviewId);
-    boolean likedByMe = reviewLikeQueryPort.isLikedBy(reviewId, requestUserId);
+    boolean likedByMe =
+        requestUserId != null && reviewLikeQueryPort.isLikedBy(reviewId, requestUserId);
 
     return ReviewResponse.of(review, likedByMe);
   }
@@ -106,7 +107,7 @@ public class ReviewApplicationService implements ReviewUseCase {
     List<UUID> reviewIds = reviewList.stream().map(Review::getId).toList();
 
     List<UUID> likeIdsByRequestId =
-        reviewIds.isEmpty()
+        (requestUserId == null || reviewIds.isEmpty())
             ? List.of()
             : reviewLikeQueryPort.findReviewLikeIdsByRequestId(reviewIds, requestUserId);
 

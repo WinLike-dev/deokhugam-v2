@@ -8,8 +8,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.sprint.deokhugam.common.exception.GlobalExceptionHandler;
 import com.sprint.deokhugam.review.application.ReviewUseCase;
+import com.sprint.deokhugam.support.SecurityTestHelper;
+import com.sprint.deokhugam.user.domain.Role;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -19,12 +24,19 @@ class ReviewApiControllerTest {
 
   private final MockMvc mockMvc =
       MockMvcBuilders.standaloneSetup(new ReviewApiController(service))
+          .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
           .setControllerAdvice(new GlobalExceptionHandler())
           .build();
+
+  @AfterEach
+  void tearDown() {
+    SecurityTestHelper.clearContext();
+  }
 
   // 평점 범위 검증
   @Test
   void 잘못된_평점_실패() throws Exception {
+    SecurityTestHelper.setPrincipal(UUID.randomUUID(), Role.USER);
     mockMvc
         .perform(
             post("/api/reviews")
@@ -32,7 +44,6 @@ class ReviewApiControllerTest {
                 .content(
                     """
                     {
-                      "userId": "00000000-0000-0000-0000-000000000001",
                       "bookId": "00000000-0000-0000-0000-000000000002",
                       "rating": 0,
                       "content": ""

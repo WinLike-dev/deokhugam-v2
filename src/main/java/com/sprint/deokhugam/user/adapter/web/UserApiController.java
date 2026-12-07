@@ -1,21 +1,18 @@
 package com.sprint.deokhugam.user.adapter.web;
 
+import com.sprint.deokhugam.auth.domain.AuthPrincipal;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
-import com.sprint.deokhugam.common.web.annotation.RequestHeader;
-import com.sprint.deokhugam.user.adapter.dto.req.UserLoginRequest;
 import com.sprint.deokhugam.user.adapter.dto.req.UserRegisterRequest;
 import com.sprint.deokhugam.user.adapter.dto.req.UserUpdateRequest;
 import com.sprint.deokhugam.user.adapter.dto.res.PowerUserResponse;
 import com.sprint.deokhugam.user.adapter.dto.res.UserResponse;
 import com.sprint.deokhugam.user.application.dto.command.RegisterUserCommand;
-import com.sprint.deokhugam.user.application.dto.query.LoginUserQuery;
 import com.sprint.deokhugam.user.application.dto.query.PowerUserSearchCond;
 import com.sprint.deokhugam.user.application.dto.result.PowerUserResult;
 import com.sprint.deokhugam.user.application.dto.result.UserResult;
 import com.sprint.deokhugam.user.application.provided.command.UserCleanupUseCase;
 import com.sprint.deokhugam.user.application.provided.command.UserCommand;
 import com.sprint.deokhugam.user.application.provided.query.UserFinder;
-import com.sprint.deokhugam.user.application.provided.query.UserLogin;
 import com.sprint.deokhugam.user.domain.ranking.RankingPeriod;
 import jakarta.validation.Valid;
 import java.time.Instant;
@@ -26,6 +23,7 @@ import org.springframework.data.domain.Sort.Direction;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -42,7 +40,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserApiController {
 
   private final UserCommand userCommand;
-  private final UserLogin userLogin;
   private final UserFinder userFinder;
   private final UserCleanupUseCase userCleanupUseCase;
 
@@ -60,13 +57,6 @@ public class UserApiController {
     return ResponseEntity.status(HttpStatus.CREATED).body(UserResponse.from(userResult));
   }
 
-  @PostMapping("/login")
-  public ResponseEntity<UserResponse> login(@Valid @RequestBody UserLoginRequest request) {
-    LoginUserQuery query = request.toQuery();
-    UserResult result = userLogin.login(query);
-    return ResponseEntity.ok(UserResponse.from(result));
-  }
-
   @GetMapping("/{userId}")
   public ResponseEntity<UserResponse> getUser(@PathVariable UUID userId) {
     UserResult result = userFinder.getUserDetail(userId);
@@ -76,19 +66,19 @@ public class UserApiController {
 
   @PatchMapping("/{userId}")
   public ResponseEntity<UserResponse> update(
-      @RequestHeader("Deokhugam-Request-User-ID") UUID headerId,
+      @AuthenticationPrincipal AuthPrincipal principal,
       @PathVariable UUID userId,
       @RequestBody @Valid UserUpdateRequest request) {
-    UserResult result = userCommand.update(userId, headerId, request.nickname());
+    UserResult result = userCommand.update(userId, principal.userId(), request.nickname());
 
     return ResponseEntity.ok(UserResponse.from(result));
   }
 
   @DeleteMapping("/{userId}")
   public ResponseEntity<Void> delete(
-      @RequestHeader("Deokhugam-Request-User-ID") UUID headerId, @PathVariable UUID userId) {
+      @AuthenticationPrincipal AuthPrincipal principal, @PathVariable UUID userId) {
 
-    userCommand.withdraw(userId, headerId);
+    userCommand.withdraw(userId, principal.userId());
 
     return ResponseEntity.noContent().build();
   }

@@ -8,6 +8,8 @@ import com.sprint.deokhugam.user.domain.ranking.PeriodStats;
 import com.sprint.deokhugam.user.domain.ranking.UserRankingStats;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import lombok.AccessLevel;
@@ -29,6 +31,10 @@ public class User extends BaseSoftDeletableEntity {
 
   @Column(name = "password", nullable = false)
   private Password password;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "role", nullable = false, length = 20)
+  private Role role = Role.USER;
 
   @Column(name = "ranking_stats", columnDefinition = "text")
   private UserRankingStats rankingStats;
@@ -52,10 +58,11 @@ public class User extends BaseSoftDeletableEntity {
   @Column(name = "ranking_published_on")
   private LocalDate rankingPublishedOn;
 
-  private User(String nickname, Email email, Password password) {
+  private User(String nickname, Email email, Password password, Role role) {
     this.nickname = nickname;
     this.email = email;
     this.password = password;
+    this.role = role;
   }
 
   public void updateNickname(String nickname) {
@@ -89,6 +96,10 @@ public class User extends BaseSoftDeletableEntity {
   }
 
   public static User create(String nickname, Email email, Password password) {
-    return new User(nickname, email, password);
+    return new User(nickname, email, password, Role.USER);
+  }
+
+  public static User createAdmin(String nickname, Email email, Password password) {
+    return new User(nickname, email, password, Role.ADMIN);
   }
 }

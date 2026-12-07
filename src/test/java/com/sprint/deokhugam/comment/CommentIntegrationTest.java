@@ -1,5 +1,6 @@
 package com.sprint.deokhugam.comment;
 
+import static com.sprint.deokhugam.support.SecurityTestHelper.authUser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -10,7 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.sprint.deokhugam.book.adapter.persistence.BookJpaRepository;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.comment.adapter.persistence.CommentJpaRepository;
-import com.sprint.deokhugam.comment.application.dto.CommentCreateRequest;
+import com.sprint.deokhugam.comment.adapter.web.dto.CommentCreateWebRequest;
 import com.sprint.deokhugam.comment.application.dto.CommentUpdateRequest;
 import com.sprint.deokhugam.comment.domain.Comment;
 import com.sprint.deokhugam.review.adapter.persistence.ReviewJpaRepository;
@@ -95,20 +96,18 @@ public class CommentIntegrationTest {
   @Test
   @DisplayName("통합 테스트: 댓글 생성 요청 시 DB에 저장")
   void createCommentIntegration() throws Exception {
-    // Given
-    CommentCreateRequest request =
-        new CommentCreateRequest(savedReview.getId(), savedUser.getId(), "testNewContent");
+    CommentCreateWebRequest request =
+        new CommentCreateWebRequest(savedReview.getId(), "testNewContent");
 
-    // When
     mockMvc
         .perform(
             post("/api/comments")
+                .with(authUser(savedUser.getId()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(request)))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.content").value("testNewContent"));
 
-    // Then
     flushAndClear();
     assertThat(commentJpaRepository.findAll())
         .extracting(Comment::getContent)
@@ -119,11 +118,12 @@ public class CommentIntegrationTest {
   @Test
   @DisplayName("통합 테스트: 필수 값이 누락된 댓글 생성 요청 시 예외 처리")
   void createCommentValidationFailIntegration() throws Exception {
-    CommentCreateRequest request = new CommentCreateRequest(null, null, "");
+    CommentCreateWebRequest request = new CommentCreateWebRequest(null, "");
 
     mockMvc
         .perform(
             post("/api/comments")
+                .with(authUser(savedUser.getId()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(request)))
         .andExpect(status().isBadRequest());
@@ -132,20 +132,17 @@ public class CommentIntegrationTest {
   @Test
   @DisplayName("통합 테스트: 댓글 수정 요청 시 변경된 내용 DB에 저장")
   void updateCommentIntegration() throws Exception {
-    // Given
     CommentUpdateRequest updateRequest = new CommentUpdateRequest("testUpdatedContent");
 
-    // When
     mockMvc
         .perform(
             patch("/api/comments/{commentId}", savedComment.getId())
-                .header("Deokhugam-Request-User-ID", savedUser.getId())
+                .with(authUser(savedUser.getId()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(updateRequest)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.content").value("testUpdatedContent"));
 
-    // Then
     flushAndClear();
     Comment updatedComment = commentJpaRepository.findByIdOrThrow(savedComment.getId());
     assertThat(updatedComment.getContent()).isEqualTo("testUpdatedContent");
@@ -154,22 +151,19 @@ public class CommentIntegrationTest {
   @Test
   @DisplayName("통합 테스트: 다른 유저가 댓글 수정 요청 시 403 응답 후 내용 유지")
   void updateCommentForbiddenIntegration() throws Exception {
-    // Given
     User otherUser =
         userJpaRepository.save(
             User.create("otherNickname", Email.to("other@example.com"), Password.to("abcd1234!")));
     CommentUpdateRequest updateRequest = new CommentUpdateRequest("testUpdatedContent");
 
-    // When
     mockMvc
         .perform(
             patch("/api/comments/{commentId}", savedComment.getId())
-                .header("Deokhugam-Request-User-ID", otherUser.getId())
+                .with(authUser(otherUser.getId()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(updateRequest)))
         .andExpect(status().isForbidden());
 
-    // Then
     flushAndClear();
     Comment comment = commentJpaRepository.findByIdOrThrow(savedComment.getId());
     assertThat(comment.getContent()).isEqualTo("testCreateContent");
@@ -178,14 +172,12 @@ public class CommentIntegrationTest {
   @Test
   @DisplayName("통합 테스트: 댓글 논리 삭제 시 삭제 시각 저장 및 리뷰 댓글 수 감소")
   void softDeleteCommentIntegration() throws Exception {
-    // When
     mockMvc
         .perform(
             delete("/api/comments/{commentId}", savedComment.getId())
-                .header("Deokhugam-Request-User-ID", savedUser.getId()))
+                .with(authUser(savedUser.getId())))
         .andExpect(status().isNoContent());
 
-    // Then
     flushAndClear();
     Comment deletedComment =
         commentJpaRepository.findByIdIncludingDeletedOrThrow(savedComment.getId());
@@ -196,38 +188,33 @@ public class CommentIntegrationTest {
   @Test
   @DisplayName("통합 테스트: 이미 논리 삭제된 댓글을 다시 삭제하면 404 응답")
   void softDeleteTwiceIntegration() throws Exception {
-    // Given
     mockMvc
         .perform(
             delete("/api/comments/{commentId}", savedComment.getId())
-                .header("Deokhugam-Request-User-ID", savedUser.getId()))
+                .with(authUser(savedUser.getId())))
         .andExpect(status().isNoContent());
     flushAndClear();
 
-    // When & Then
     mockMvc
         .perform(
             delete("/api/comments/{commentId}", savedComment.getId())
-                .header("Deokhugam-Request-User-ID", savedUser.getId()))
+                .with(authUser(savedUser.getId())))
         .andExpect(status().isNotFound());
   }
 
   @Test
   @DisplayName("통합 테스트: 다른 유저가 댓글 삭제 요청 시 403 응답 후 댓글 유지")
   void softDeleteForbiddenIntegration() throws Exception {
-    // Given
     User otherUser =
         userJpaRepository.save(
             User.create("otherNickname", Email.to("other@example.com"), Password.to("abcd1234!")));
 
-    // When
     mockMvc
         .perform(
             delete("/api/comments/{commentId}", savedComment.getId())
-                .header("Deokhugam-Request-User-ID", otherUser.getId()))
+                .with(authUser(otherUser.getId())))
         .andExpect(status().isForbidden());
 
-    // Then
     flushAndClear();
     assertThat(commentJpaRepository.findByIdOrThrow(savedComment.getId())).isNotNull();
     assertThat(findCommentCount()).isEqualTo(1);

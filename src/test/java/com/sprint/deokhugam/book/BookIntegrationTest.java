@@ -1,5 +1,7 @@
 package com.sprint.deokhugam.book;
 
+import static com.sprint.deokhugam.support.SecurityTestHelper.authAdmin;
+import static com.sprint.deokhugam.support.SecurityTestHelper.authUser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -62,6 +64,9 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional
 class BookIntegrationTest {
 
+  private static final UUID AUTH_USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000010");
+  private static final UUID AUTH_ADMIN_ID = UUID.fromString("00000000-0000-0000-0000-000000000099");
+
   @Autowired private MockMvc mockMvc;
   @Autowired private ObjectMapper objectMapper;
   @Autowired private EntityManager entityManager;
@@ -111,7 +116,7 @@ class BookIntegrationTest {
   @DisplayName("도서를 등록하면 DB에 저장되고 id와 생성 시각이 채워진 응답을 돌려준다")
   void create() throws Exception {
     mockMvc
-        .perform(multipart("/api/books").file(bookData(VALID_JSON)))
+        .perform(multipart("/api/books").file(bookData(VALID_JSON)).with(authUser(AUTH_USER_ID)))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.id").isNotEmpty())
         .andExpect(jsonPath("$.createdAt").isNotEmpty())
@@ -134,7 +139,7 @@ class BookIntegrationTest {
             VALID_JSON.getBytes(StandardCharsets.UTF_8));
 
     mockMvc
-        .perform(multipart("/api/books").file(bookDataWithoutType))
+        .perform(multipart("/api/books").file(bookDataWithoutType).with(authUser(AUTH_USER_ID)))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.title").value("클린 코드"));
 
@@ -145,10 +150,11 @@ class BookIntegrationTest {
   @Test
   @DisplayName("이미 등록된 ISBN으로 등록하면 409를 돌려주고 저장하지 않는다")
   void createWithDuplicateIsbn() throws Exception {
-    mockMvc.perform(multipart("/api/books").file(bookData(VALID_JSON)));
+    mockMvc.perform(
+        multipart("/api/books").file(bookData(VALID_JSON)).with(authUser(AUTH_USER_ID)));
 
     mockMvc
-        .perform(multipart("/api/books").file(bookData(VALID_JSON)))
+        .perform(multipart("/api/books").file(bookData(VALID_JSON)).with(authUser(AUTH_USER_ID)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("BOOK_DUPLICATE_ISBN"));
 
@@ -162,7 +168,7 @@ class BookIntegrationTest {
     String json = VALID_JSON.replace("\"publishedDate\": \"2013-12-24\",", "");
 
     mockMvc
-        .perform(multipart("/api/books").file(bookData(json)))
+        .perform(multipart("/api/books").file(bookData(json)).with(authUser(AUTH_USER_ID)))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.details.publishedDate").value("출간일은 필수입니다."));
 
@@ -175,8 +181,12 @@ class BookIntegrationTest {
   void createWithoutIsbn() throws Exception {
     String json = VALID_JSON.replace(",\n  \"isbn\": \"9788966260959\"", "");
 
-    mockMvc.perform(multipart("/api/books").file(bookData(json))).andExpect(status().isCreated());
-    mockMvc.perform(multipart("/api/books").file(bookData(json))).andExpect(status().isCreated());
+    mockMvc
+        .perform(multipart("/api/books").file(bookData(json)).with(authUser(AUTH_USER_ID)))
+        .andExpect(status().isCreated());
+    mockMvc
+        .perform(multipart("/api/books").file(bookData(json)).with(authUser(AUTH_USER_ID)))
+        .andExpect(status().isCreated());
 
     assertThat(bookJpaRepository.count()).isEqualTo(2);
   }
@@ -188,7 +198,7 @@ class BookIntegrationTest {
     String json = VALID_JSON.replace("9788966260959", "978-89-6626-095-9");
 
     mockMvc
-        .perform(multipart("/api/books").file(bookData(json)))
+        .perform(multipart("/api/books").file(bookData(json)).with(authUser(AUTH_USER_ID)))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.isbn").value("9788966260959"));
 
@@ -199,11 +209,12 @@ class BookIntegrationTest {
   @Test
   @DisplayName("같은 책의 10자리 ISBN으로 다시 등록하면 409를 돌려준다")
   void createWithIsbn10OfSameBook() throws Exception {
-    mockMvc.perform(multipart("/api/books").file(bookData(VALID_JSON)));
+    mockMvc.perform(
+        multipart("/api/books").file(bookData(VALID_JSON)).with(authUser(AUTH_USER_ID)));
     String json = VALID_JSON.replace("9788966260959", "8966260950");
 
     mockMvc
-        .perform(multipart("/api/books").file(bookData(json)))
+        .perform(multipart("/api/books").file(bookData(json)).with(authUser(AUTH_USER_ID)))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("BOOK_DUPLICATE_ISBN"));
 
@@ -217,10 +228,12 @@ class BookIntegrationTest {
     String json = VALID_JSON.replace("9788966260959", "");
 
     mockMvc
-        .perform(multipart("/api/books").file(bookData(json)))
+        .perform(multipart("/api/books").file(bookData(json)).with(authUser(AUTH_USER_ID)))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.isbn").doesNotExist());
-    mockMvc.perform(multipart("/api/books").file(bookData(json))).andExpect(status().isCreated());
+    mockMvc
+        .perform(multipart("/api/books").file(bookData(json)).with(authUser(AUTH_USER_ID)))
+        .andExpect(status().isCreated());
 
     assertThat(bookJpaRepository.count()).isEqualTo(2);
   }
@@ -232,7 +245,7 @@ class BookIntegrationTest {
     String json = VALID_JSON.replace("9788966260959", "9788966260950");
 
     mockMvc
-        .perform(multipart("/api/books").file(bookData(json)))
+        .perform(multipart("/api/books").file(bookData(json)).with(authUser(AUTH_USER_ID)))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("BOOK_INVALID_ISBN"));
 
@@ -360,7 +373,8 @@ class BookIntegrationTest {
     mockMvc
         .perform(
             multipart(HttpMethod.PATCH, "/api/books/{bookId}", saved.getId())
-                .file(bookData(UPDATE_JSON)))
+                .file(bookData(UPDATE_JSON))
+                .with(authAdmin(AUTH_ADMIN_ID)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.id").value(saved.getId().toString()))
         .andExpect(jsonPath("$.title").value("새 제목"))
@@ -396,7 +410,9 @@ class BookIntegrationTest {
 
     mockMvc
         .perform(
-            multipart(HttpMethod.PATCH, "/api/books/{bookId}", saved.getId()).file(bookData(json)))
+            multipart(HttpMethod.PATCH, "/api/books/{bookId}", saved.getId())
+                .file(bookData(json))
+                .with(authAdmin(AUTH_ADMIN_ID)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.isbn").value("9788966260959"));
 
@@ -414,7 +430,9 @@ class BookIntegrationTest {
 
     mockMvc
         .perform(
-            multipart(HttpMethod.PATCH, "/api/books/{bookId}", saved.getId()).file(bookData(json)))
+            multipart(HttpMethod.PATCH, "/api/books/{bookId}", saved.getId())
+                .file(bookData(json))
+                .with(authAdmin(AUTH_ADMIN_ID)))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.details.author").value("저자는 필수입니다."));
 
@@ -430,7 +448,8 @@ class BookIntegrationTest {
     mockMvc
         .perform(
             multipart(HttpMethod.PATCH, "/api/books/{bookId}", UUID.randomUUID())
-                .file(bookData(UPDATE_JSON)))
+                .file(bookData(UPDATE_JSON))
+                .with(authAdmin(AUTH_ADMIN_ID)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("BOOK_NOT_FOUND"));
   }
@@ -446,7 +465,8 @@ class BookIntegrationTest {
     mockMvc
         .perform(
             multipart(HttpMethod.PATCH, "/api/books/{bookId}", saved.getId())
-                .file(bookData(UPDATE_JSON)))
+                .file(bookData(UPDATE_JSON))
+                .with(authAdmin(AUTH_ADMIN_ID)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("BOOK_NOT_FOUND"));
 
@@ -494,7 +514,9 @@ class BookIntegrationTest {
   void deleteBook() throws Exception {
     Book saved = bookWithReview();
 
-    mockMvc.perform(delete("/api/books/{bookId}", saved.getId())).andExpect(status().isNoContent());
+    mockMvc
+        .perform(delete("/api/books/{bookId}", saved.getId()).with(authAdmin(AUTH_ADMIN_ID)))
+        .andExpect(status().isNoContent());
     flushAndClear();
 
     Book found = bookJpaRepository.findById(saved.getId()).orElseThrow();
@@ -512,7 +534,7 @@ class BookIntegrationTest {
     bookJpaRepository.flush();
 
     mockMvc
-        .perform(delete("/api/books/{bookId}", saved.getId()))
+        .perform(delete("/api/books/{bookId}", saved.getId()).with(authAdmin(AUTH_ADMIN_ID)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("BOOK_NOT_FOUND"));
   }
@@ -525,7 +547,7 @@ class BookIntegrationTest {
     Book saved = bookWithReview();
 
     mockMvc
-        .perform(delete("/api/books/{bookId}/hard", saved.getId()))
+        .perform(delete("/api/books/{bookId}/hard", saved.getId()).with(authAdmin(AUTH_ADMIN_ID)))
         .andExpect(status().isNoContent());
     flushAndClear();
 
@@ -544,7 +566,7 @@ class BookIntegrationTest {
     flushAndClear();
 
     mockMvc
-        .perform(delete("/api/books/{bookId}/hard", saved.getId()))
+        .perform(delete("/api/books/{bookId}/hard", saved.getId()).with(authAdmin(AUTH_ADMIN_ID)))
         .andExpect(status().isNoContent());
     flushAndClear();
 
@@ -556,7 +578,8 @@ class BookIntegrationTest {
   @DisplayName("없는 도서를 물리 삭제하면 404를 돌려준다")
   void hardDeleteNotFound() throws Exception {
     mockMvc
-        .perform(delete("/api/books/{bookId}/hard", UUID.randomUUID()))
+        .perform(
+            delete("/api/books/{bookId}/hard", UUID.randomUUID()).with(authAdmin(AUTH_ADMIN_ID)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("BOOK_NOT_FOUND"));
   }

@@ -23,11 +23,11 @@ class FlywayMigrationTest {
   @Autowired private JdbcTemplate jdbcTemplate;
 
   @Test
-  @DisplayName("Flyway V1 마이그레이션이 적용되고 핵심 테이블과 부분 인덱스가 생성된다")
-  void v1MigrationApplied() {
+  @DisplayName("Flyway 마이그레이션이 적용되고 핵심 테이블·컬럼·부분 인덱스가 생성된다")
+  void migrationsApplied() {
     MigrationInfo current = flyway.info().current();
     assertThat(current).isNotNull();
-    assertThat(current.getVersion().getVersion()).isEqualTo("1");
+    assertThat(current.getVersion().getVersion()).isEqualTo("2");
 
     List<String> tables =
         jdbcTemplate.queryForList(
@@ -42,6 +42,12 @@ class FlywayMigrationTest {
             "notifications",
             "popular_books",
             "popular_reviews");
+
+    List<String> userColumns =
+        jdbcTemplate.queryForList(
+            "select column_name from information_schema.columns where table_name = 'users'",
+            String.class);
+    assertThat(userColumns).contains("role");
 
     List<String> indexes =
         jdbcTemplate.queryForList(

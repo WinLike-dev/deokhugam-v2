@@ -11,6 +11,8 @@ import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import java.util.Map;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -19,11 +21,18 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class SwaggerConfig {
 
-  // Swagger 화면(/swagger-ui) 맨 위에 보이는 API 문서 제목·설명·버전
+  private static final String BEARER_SCHEME = "bearerAuth";
+
+  // Swagger 화면(/swagger-ui) 맨 위에 보이는 API 문서 제목·설명·버전과 JWT 인증 버튼
   @Bean
   public OpenAPI openApi() {
+    SecurityScheme bearerScheme =
+        new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT");
+
     return new OpenAPI()
-        .info(new Info().title("덕후감 API").description("덕후감 프로젝트 API 명세서").version("v1.0.0"));
+        .info(new Info().title("덕후감 API").description("덕후감 프로젝트 API 명세서").version("v2.0.0"))
+        .components(new Components().addSecuritySchemes(BEARER_SCHEME, bearerScheme))
+        .addSecurityItem(new SecurityRequirement().addList(BEARER_SCHEME));
   }
 
   // 모든 4xx·5xx 응답 예시를 ErrorResponse 모양으로 바꾼다.
