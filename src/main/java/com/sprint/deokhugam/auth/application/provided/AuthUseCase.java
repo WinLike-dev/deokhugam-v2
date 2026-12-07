@@ -7,6 +7,8 @@ public interface AuthUseCase {
 
   LoginResult login(String email, String password);
 
+  LoginResult exchangeOAuth2Code(String code);
+
   LoginResult reissue(String refreshToken);
 
   void logout(String rawAccessToken, String rawRefreshToken);

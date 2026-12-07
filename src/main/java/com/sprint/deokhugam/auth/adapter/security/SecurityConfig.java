@@ -1,7 +1,9 @@
 package com.sprint.deokhugam.auth.adapter.security;
 
 import com.sprint.deokhugam.auth.adapter.jwt.JwtProperties;
+import com.sprint.deokhugam.auth.adapter.oauth2.OAuth2LoginConfiguration;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -28,7 +30,9 @@ public class SecurityConfig {
   private boolean permitPrometheus;
 
   @Bean
-  public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+  public SecurityFilterChain securityFilterChain(
+      HttpSecurity http, ObjectProvider<OAuth2LoginConfiguration> oauth2Login) throws Exception {
+    OAuth2LoginConfiguration oauth2 = oauth2Login.getIfAvailable();
     http.csrf(AbstractHttpConfigurer::disable)
         .formLogin(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)
@@ -44,6 +48,10 @@ public class SecurityConfig {
               auth.requestMatchers(
                       HttpMethod.POST, "/api/users", "/api/auth/login", "/api/auth/reissue")
                   .permitAll();
+              if (oauth2 != null) {
+                auth.requestMatchers(HttpMethod.POST, "/api/auth/oauth2/token").permitAll();
+                auth.requestMatchers(HttpMethod.GET, "/oauth2/**", "/login/oauth2/**").permitAll();
+              }
               auth.requestMatchers(HttpMethod.GET, "/api/books/info").authenticated();
               auth.requestMatchers(
                       HttpMethod.GET,
@@ -85,6 +93,9 @@ public class SecurityConfig {
             })
         .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
+    if (oauth2 != null) {
+      oauth2.configure(http);
+    }
     return http.build();
   }
 }

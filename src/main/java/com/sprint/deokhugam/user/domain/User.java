@@ -29,7 +29,7 @@ public class User extends BaseSoftDeletableEntity {
   @Column(name = "email", nullable = false, unique = true)
   private Email email;
 
-  @Column(name = "password", nullable = false)
+  @Column(name = "password")
   private Password password;
 
   @Enumerated(EnumType.STRING)
@@ -97,6 +97,15 @@ public class User extends BaseSoftDeletableEntity {
 
   public static User create(String nickname, Email email, Password password) {
     return new User(nickname, email, password, Role.USER);
+  }
+
+  public static User createSocial(String nickname, Email email) {
+    String name = nickname == null || nickname.isBlank() ? "덕후" : nickname.strip();
+    if (name.length() > 20) {
+      int end = Character.isHighSurrogate(name.charAt(19)) ? 19 : 20;
+      name = name.substring(0, end).stripTrailing();
+    }
+    return new User(name, email, null, Role.USER);
   }
 
   public static User createAdmin(String nickname, Email email, Password password) {
