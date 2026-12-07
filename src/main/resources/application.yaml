@@ -4,6 +4,10 @@ spring:
   profiles:
     default: dev
 
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+
     #JPA
   jpa:
     database-platform: org.hibernate.dialect.PostgreSQLDialect
