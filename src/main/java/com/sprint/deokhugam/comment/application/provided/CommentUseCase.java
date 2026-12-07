@@ -19,6 +19,10 @@ public interface CommentUseCase {
 
   void hardDelete(UUID commentId, UUID userId);
 
+  default void hardDelete(UUID commentId, UUID userId, boolean isAdmin) {
+    hardDelete(commentId, userId);
+  }
+
   void deleteCommentsByUser(UUID userId);
 
   void deleteCommentsByReviews(List<UUID> reviewIds);

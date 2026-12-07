@@ -65,7 +65,7 @@ public class CommentController {
   @DeleteMapping("{commentId}/hard")
   public ResponseEntity<Void> hardDelete(
       @PathVariable UUID commentId, @AuthenticationPrincipal AuthPrincipal principal) {
-    commentApplicationService.hardDelete(commentId, principal.userId());
+    commentApplicationService.hardDelete(commentId, principal.userId(), principal.isAdmin());
     return ResponseEntity.noContent().build();
   }
 
