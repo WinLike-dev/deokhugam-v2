@@ -47,6 +47,21 @@ aws:
     region: ${AWS_REGION}
     bucket: ${AWS_S3_BUCKET}
 
+app:
+  security:
+    permit-prometheus: false
+    jwt:
+      secret: ${JWT_SECRET}
+      issuer: deokhugam
+      access-expiration: 15m
+      refresh-expiration: 7d
+      cookie-secure: true
+    bootstrap-admin:
+      enabled: false
+      email: ${ADMIN_EMAIL:admin@deokhugam.local}
+      nickname: ${ADMIN_NICKNAME:관리자}
+      password: ${ADMIN_PASSWORD:Admin1234!}
+
 management:
   endpoints:
     web:

@@ -1,0 +1,73 @@
+package com.sprint.deokhugam.auth.adapter.security;
+
+import com.sprint.deokhugam.auth.adapter.jwt.JwtProperties;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+@Configuration
+@EnableWebSecurity
+@EnableConfigurationProperties({JwtProperties.class, AdminBootstrapProperties.class})
+@RequiredArgsConstructor
+public class SecurityConfig {
+
+  private final JwtAuthenticationFilter jwtAuthenticationFilter;
+  private final JsonAuthenticationEntryPoint authenticationEntryPoint;
+  private final JsonAccessDeniedHandler accessDeniedHandler;
+
+  @Value("${app.security.permit-prometheus:false}")
+  private boolean permitPrometheus;
+
+  @Bean
+  public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    http.csrf(AbstractHttpConfigurer::disable)
+        .formLogin(AbstractHttpConfigurer::disable)
+        .httpBasic(AbstractHttpConfigurer::disable)
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .exceptionHandling(
+            ex ->
+                ex.authenticationEntryPoint(authenticationEntryPoint)
+                    .accessDeniedHandler(accessDeniedHandler))
+        .authorizeHttpRequests(
+            auth -> {
+              // 인증 없이 접근 가능한 엔드포인트
+              auth.requestMatchers(HttpMethod.POST, "/api/users", "/api/auth/login").permitAll();
+              auth.requestMatchers(HttpMethod.GET, "/api/books/info").authenticated();
+              auth.requestMatchers(
+                      HttpMethod.GET,
+                      "/api/books",
+                      "/api/books/popular",
+                      "/api/books/*",
+                      "/api/reviews",
+                      "/api/reviews/popular",
+                      "/api/reviews/*",
+                      "/api/comments",
+                      "/api/users/power")
+                  .permitAll();
+              auth.requestMatchers(
+                      "/swagger-ui/**",
+                      "/swagger-ui.html",
+                      "/v3/api-docs/**",
+                      "/actuator/health",
+                      "/actuator/info")
+                  .permitAll();
+              if (permitPrometheus) {
+                auth.requestMatchers("/actuator/prometheus").permitAll();
+              }
+              auth.anyRequest().authenticated();
+            })
+        .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+
+    return http.build();
+  }
+}

@@ -12,6 +12,14 @@ spring:
     console:
       enabled: false
 
+app:
+  security:
+    permit-prometheus: true
+    jwt:
+      secret: ${JWT_SECRET:deokhugam-local-dev-jwt-secret-key-change-me-in-prod-32bytes}
+      cookie-secure: false
+    bootstrap-admin:
+      enabled: true
 
 management:
   endpoints:

@@ -1,10 +1,13 @@
 package com.sprint.deokhugam.user.domain;
 
+import com.sprint.deokhugam.common.exception.BusinessException;
+import com.sprint.deokhugam.common.exception.CommonErrorCode;
+
 public record Password(String password) {
 
   public Password {
     if (password == null || password.isBlank()) {
-      throw new RuntimeException();
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT, "비밀번호가 비어 있습니다.");
     }
   }
 
