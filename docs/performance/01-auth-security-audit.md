@@ -1,4 +1,4 @@
-# 인증·인가 전환 기록 (v1.0 취약점 재현 → Spring Security + JWT)
+# 인증·인가 전환 기록 (v1.0 취약점 재현 → Spring Security + JWT + Redis RTR/RBAC)
 
 ## 1. v1.0 기준 취약점 재현 결과
 
@@ -19,16 +19,29 @@ v1.0은 `spring-security-crypto`(Argon2 해싱)와 요청 헤더(`Deokhugam-Requ
 - 레거시 `Deokhugam-Request-User-ID` 헤더 리졸버(`RequestArgumentResolver`), 바디 `userId`·알림 쿼리 `userId` 신뢰, 미호환 v1.0 번들 SPA 제거
 - 모든 보호 엔드포인트의 요청자 식별을 `@AuthenticationPrincipal AuthPrincipal`로 강제하고, `users.role`(`USER`/`ADMIN`) 컬럼(`V2__add_user_role.sql`) 추가
 
-## 3. 전환 후 검증 결과 (`AuthIntegrationTest`)
+## 3. PR #4 적용 내용 (Redis RTR·재사용 탐지 + Access Blacklist + RBAC)
 
-| # | 동일 재현 시나리오 | v1.0 | PR #3 적용 후 | 비고 |
+- **원자적 RTR & 탈취 재사용 탐지(`RedisTokenStoreAdapter` Lua 스크립트)**: `POST /api/auth/reissue` 호출 시 현재 Refresh `jti`를 새 `jti`로 교체하고 이전 `jti`를 `auth:rt:used:{jti}`에 잔여 TTL 동안 기록한다. 이미 회전된 `jti`가 다시 들어오면 즉시 해당 토큰 패밀리(`auth:rt:family:{familyId}`)를 삭제하고 `deokhugam_auth_token_reuse_detected_total` 메트릭 증가 및 `event=TOKEN_REUSE_DETECTED` 경고 로그를 남긴 뒤 `401 AUTH_TOKEN_REUSE_DETECTED`를 반환한다.
+- **로그아웃 및 회원 탈퇴 즉시 무효화**:
+  - `POST /api/auth/logout`: 현재 Access Token `jti`를 잔여 TTL만큼 `auth:bl:{jti}` 블랙리스트에 등록하고 해당 Refresh 패밀리 삭제
+  - `DELETE /api/users/{userId}`(회원 탈퇴): 사용자의 모든 Refresh 패밀리 삭제 + `auth:revoked-before:{userId}` 기준 시각 기록으로 다중 기기의 활성 Access Token까지 즉시 `401` 차단
+  - `DELETE /api/users/hard/{userId}`도 대상의 모든 세션을 폐기하며, Redis 폐기 실패 시 DB 삭제를 롤백한다.
+  - 세션 저장·회전·전체 폐기는 Redis Lua에서 폐기 상태와 함께 처리한다. 초 단위 JWT `iat`와 폐기 시각이 같아도 차단하며, JWT `exp` 이후에는 만료 유예를 허용하지 않는다.
+- **`USER` / `ADMIN` RBAC 매트릭스**: 도서 수정·논리/영구 삭제, 리뷰·댓글·사용자 영구 삭제(`/hard`), `/api/admin/**`, 운영 `/actuator/prometheus`를 `ROLE_ADMIN` 전용으로 제한
+
+## 4. 전환 후 검증 결과 (`AuthIntegrationTest`, PostgreSQL + Redis Testcontainers)
+
+| # | 검증 시나리오 | v1.0 | PR #3 ~ #4 적용 후 | 관측 지표 / 비고 |
 | :--- | :--- | :---: | :---: | :--- |
 | 1 | 무인증 `POST /api/books` | `201` | `401 AUTH_UNAUTHORIZED` | 인증 필수 |
-| 2 | 무인증/바디 `userId` 위조 `POST /api/reviews` | `201` | 무인증 `401` / 인증 시 바디 `userId` 무시 | `principal.userId()`로 강제 저장 |
-| 3 | 무인증 `GET /api/notifications?userId={victim}` | `200` | `401 AUTH_UNAUTHORIZED` | 인증 후에도 본인 알림만 조회 |
+| 2 | 무인증/바디 `userId` 위조 `POST /api/reviews` | `201` | 무인증 `401` / 인증 시 바디 무시 | `principal.userId()` 강제 |
+| 3 | 무인증 `GET /api/notifications?userId={victim}` | `200` | `401 AUTH_UNAUTHORIZED` | 본인 알림만 조회 |
 | 4 | 위조 헤더 `PATCH /api/users/{victim}` | `200` | 무토큰 `401` / 타인 토큰 `403 USER_FORBIDDEN` | 헤더 스푸핑 무효화 |
-| 5 | 무인증 `DELETE /api/users/hard/{victim}` | `204` | `401 AUTH_UNAUTHORIZED` | PR #4에서 `ADMIN` 전용으로 추가 제한 |
-| 6 | 무인증 `DELETE /api/books/{bookId}/hard` | `204` | `401 AUTH_UNAUTHORIZED` | PR #4에서 `ADMIN` 전용으로 추가 제한 |
-| 7 | 위조된 Bearer 토큰 요청 | — | `401 AUTH_INVALID_TOKEN` | 서명·타입(`access`) 검증 실패 차단 |
+| 5 | 일반 `USER`의 도서 수정·삭제 / 전 도메인 `hard` 삭제 | `200`/`204` | `403 AUTH_FORBIDDEN` | `ADMIN`만 `200`/`204` 허용 |
+| 6 | 로그아웃 직후 기존 Access·Refresh 사용 | — | `401 AUTH_INVALID_TOKEN` | Redis `auth:bl:{jti}` 즉시 차단 |
+| 7 | 회원 탈퇴 직후 다른 기기 Access·Refresh 사용 | — | `401 AUTH_INVALID_TOKEN` | `auth:revoked-before:{userId}` 즉시 차단 |
+| 8 | 로테이션 완료된 구 Refresh Token 재사용(탈취 시뮬레이션) | — | `401 AUTH_TOKEN_REUSE_DETECTED` → 후속 정상 토큰도 `401` | `deokhugam_auth_token_reuse_detected_total` +1, 패밀리 전체 폐기 |
 
-> PR #4에서는 Redis 기반 Refresh Token Rotation(RTR)·재사용 탐지(`deokhugam_auth_token_reuse_detected_total`), 로그아웃/탈퇴 시 Access Blacklist, `USER`/`ADMIN` RBAC 권한 매트릭스를 이어서 적용하고 이 문서에 검증 결과를 추가한다.
+추가 회귀 검증은 `RedisTokenStoreAdapterTest`(초 경계·동시 회전·탈퇴 후 세션 저장 차단), `NimbusJwtTokenProviderTest`(만료·필수 클레임), `SecurityConfigTest`·`PublicPrometheusSecurityConfigTest`(경로·메서드별 권한과 Prometheus 설정 양쪽 분기), `UserDeletionTransactionTest`(Redis 장애 시 삭제 롤백)에서 수행한다.
+
+Redis와 DB는 분산 트랜잭션으로 묶이지 않는다. Redis 폐기 후 DB 커밋이 실패하면 세션 폐기는 유지된다. 현재 Lua 스크립트는 단일 Redis 인스턴스를 전제로 하며, 앱과 Redis의 시계 동기화 및 폐기 키 보존이 필요하다.

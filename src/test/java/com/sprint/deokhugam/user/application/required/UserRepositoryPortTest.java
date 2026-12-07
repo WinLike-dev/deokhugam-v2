@@ -3,7 +3,7 @@ package com.sprint.deokhugam.user.application.required;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
+import com.sprint.deokhugam.support.IntegrationTestcontainersConfig;
 import com.sprint.deokhugam.user.application.dto.query.PowerUserSearchCond;
 import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(PostgresTestcontainersConfig.class)
+@Import(IntegrationTestcontainersConfig.class)
 @Tag("postgres")
 @Transactional
 class UserRepositoryPortTest {

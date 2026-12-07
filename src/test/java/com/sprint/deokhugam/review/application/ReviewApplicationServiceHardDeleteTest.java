@@ -17,6 +17,7 @@ import com.sprint.deokhugam.review.application.required.ReviewRepositoryPort;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.exception.ReviewErrorCode;
 import com.sprint.deokhugam.user.application.provided.query.UserFinder;
+import com.sprint.deokhugam.user.domain.Role;
 import com.sprint.deokhugam.user.domain.User;
 import java.util.Optional;
 import java.util.UUID;
@@ -54,6 +55,7 @@ class ReviewApplicationServiceHardDeleteTest {
   @Test
   void 활성_리뷰를_물리삭제하면_도서_집계에서_뺀다() {
     // given
+    when(userFinder.findByIdOrThrow(userId)).thenReturn(user);
     when(user.getId()).thenReturn(userId);
     when(reviewRepositoryPort.getByIdIncludingDeleted(reviewId)).thenReturn(Optional.of(review));
 
@@ -68,6 +70,7 @@ class ReviewApplicationServiceHardDeleteTest {
   @Test
   void 이미_논리삭제된_리뷰는_집계를_다시_빼지_않는다() {
     // given
+    when(userFinder.findByIdOrThrow(userId)).thenReturn(user);
     when(user.getId()).thenReturn(userId);
     when(reviewRepositoryPort.getByIdIncludingDeleted(reviewId)).thenReturn(Optional.of(review));
     review.softDelete();
@@ -101,6 +104,9 @@ class ReviewApplicationServiceHardDeleteTest {
     when(user.getId()).thenReturn(userId);
     when(reviewRepositoryPort.getByIdIncludingDeleted(reviewId)).thenReturn(Optional.of(review));
     UUID otherUserId = UUID.randomUUID();
+    User requester = mock(User.class);
+    when(userFinder.findByIdOrThrow(otherUserId)).thenReturn(requester);
+    when(requester.getRole()).thenReturn(Role.USER);
 
     // when
     BusinessException exception =
@@ -111,5 +117,19 @@ class ReviewApplicationServiceHardDeleteTest {
     assertThat(exception.getErrorCode()).isEqualTo(ReviewErrorCode.FORBIDDEN);
     verifyNoInteractions(commentUseCase, reviewLikeRepositoryPort, bookReviewStatsCommand);
     verify(reviewRepositoryPort, never()).delete(review);
+  }
+
+  @Test
+  void 관리자는_다른_사용자의_리뷰를_삭제할_수_있다() {
+    User admin = mock(User.class);
+    UUID adminId = UUID.randomUUID();
+    when(userFinder.findByIdOrThrow(adminId)).thenReturn(admin);
+    when(admin.getRole()).thenReturn(Role.ADMIN);
+    when(reviewRepositoryPort.getByIdIncludingDeleted(reviewId)).thenReturn(Optional.of(review));
+
+    service.hardDeleteReview(reviewId, adminId);
+
+    verify(bookReviewStatsCommand).removeReview(book, 3);
+    verify(reviewRepositoryPort).delete(review);
   }
 }

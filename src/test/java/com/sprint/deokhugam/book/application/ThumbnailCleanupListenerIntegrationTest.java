@@ -6,7 +6,7 @@ import static org.mockito.Mockito.verify;
 import com.sprint.deokhugam.book.application.required.ThumbnailStoragePort;
 import com.sprint.deokhugam.book.domain.BookDeletedEvent;
 import com.sprint.deokhugam.book.domain.ThumbnailChangedEvent;
-import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
+import com.sprint.deokhugam.support.IntegrationTestcontainersConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,7 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 // 리스너가 정말 커밋 뒤에만 도는지 본다. DB에 쓰는 것은 없다
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(PostgresTestcontainersConfig.class)
+@Import(IntegrationTestcontainersConfig.class)
 class ThumbnailCleanupListenerIntegrationTest {
 
   @Autowired private TransactionTemplate transactionTemplate;

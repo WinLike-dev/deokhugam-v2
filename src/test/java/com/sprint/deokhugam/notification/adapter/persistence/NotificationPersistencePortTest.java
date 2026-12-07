@@ -9,7 +9,7 @@ import com.sprint.deokhugam.notification.application.dto.NotificationSearchCond;
 import com.sprint.deokhugam.notification.application.required.NotificationPersistencePort;
 import com.sprint.deokhugam.notification.domain.Notification;
 import com.sprint.deokhugam.review.domain.Review;
-import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
+import com.sprint.deokhugam.support.IntegrationTestcontainersConfig;
 import com.sprint.deokhugam.user.domain.User;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 실제 PostgreSQL의 UUID 비교와 벌크 삭제를 검증한다. 각 테스트 데이터는 롤백한다. */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(PostgresTestcontainersConfig.class)
+@Import(IntegrationTestcontainersConfig.class)
 @Tag("postgres")
 @Transactional
 class NotificationPersistencePortTest {

@@ -1,5 +1,6 @@
 package com.sprint.deokhugam.comment.adapter.web;
 
+import static com.sprint.deokhugam.support.SecurityTestHelper.authAdmin;
 import static com.sprint.deokhugam.support.SecurityTestHelper.authUser;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -20,6 +21,7 @@ import com.sprint.deokhugam.auth.adapter.security.JsonAuthenticationEntryPoint;
 import com.sprint.deokhugam.auth.adapter.security.JwtAuthenticationFilter;
 import com.sprint.deokhugam.auth.adapter.security.SecurityConfig;
 import com.sprint.deokhugam.auth.application.required.TokenProviderPort;
+import com.sprint.deokhugam.auth.application.required.TokenStorePort;
 import com.sprint.deokhugam.comment.adapter.web.dto.CommentCreateWebRequest;
 import com.sprint.deokhugam.comment.application.dto.CommentCreateRequest;
 import com.sprint.deokhugam.comment.application.dto.CommentDto;
@@ -55,6 +57,7 @@ public class CommentControllerTest {
   @Autowired private JsonMapper jsonMapper;
   @MockitoBean private CommentUseCase commentUseCase;
   @MockitoBean private TokenProviderPort tokenProviderPort;
+  @MockitoBean private TokenStorePort tokenStorePort;
 
   private UUID reviewId;
   private UUID userId;
@@ -300,12 +303,12 @@ public class CommentControllerTest {
   }
 
   @Test
-  @DisplayName("댓글 물리 삭제 성공")
+  @DisplayName("댓글 물리 삭제 성공 (ADMIN)")
   void hardDelete_success() throws Exception {
-    willDoNothing().given(commentUseCase).hardDelete(eq(commentId), eq(userId));
+    willDoNothing().given(commentUseCase).hardDelete(eq(commentId), eq(userId), eq(true));
 
     mockMvc
-        .perform(delete("/api/comments/{commentId}/hard", commentId).with(authUser(userId)))
+        .perform(delete("/api/comments/{commentId}/hard", commentId).with(authAdmin(userId)))
         .andExpect(status().isNoContent());
   }
 
@@ -314,23 +317,22 @@ public class CommentControllerTest {
   void hardDelete_fail_notFound() throws Exception {
     willThrow(new BusinessException(CommentErrorCode.NOT_FOUND))
         .given(commentUseCase)
-        .hardDelete(commentId, userId);
+        .hardDelete(commentId, userId, true);
 
     mockMvc
-        .perform(delete("/api/comments/{commentId}/hard", commentId).with(authUser(userId)))
+        .perform(delete("/api/comments/{commentId}/hard", commentId).with(authAdmin(userId)))
         .andExpect(status().isNotFound());
   }
 
   @Test
-  @DisplayName("댓글 물리 삭제 실패 - 작성자가 아닌 타인이 요청할 경우 예외 발생")
+  @DisplayName("댓글 물리 삭제 실패 - 일반 USER 권한은 403 AUTH_FORBIDDEN")
   void hardDelete_fail_forbidden() throws Exception {
-    willThrow(new BusinessException(CommentErrorCode.FORBIDDEN))
-        .given(commentUseCase)
-        .hardDelete(commentId, userId);
-
     mockMvc
         .perform(delete("/api/comments/{commentId}/hard", commentId).with(authUser(userId)))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("AUTH_FORBIDDEN"));
+
+    verify(commentUseCase, never()).hardDelete(any(), any(), any(boolean.class));
   }
 
   @Test

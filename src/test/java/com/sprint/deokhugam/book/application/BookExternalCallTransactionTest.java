@@ -9,7 +9,7 @@ import com.sprint.deokhugam.book.application.provided.query.BookInfoFinder;
 import com.sprint.deokhugam.book.application.provided.query.IsbnRecognizer;
 import com.sprint.deokhugam.book.application.required.BookProviderPort;
 import com.sprint.deokhugam.book.application.required.OcrTextPort;
-import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
+import com.sprint.deokhugam.support.IntegrationTestcontainersConfig;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
@@ -25,7 +25,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 // 트랜잭션은 스프링 프록시가 붙이므로 컨텍스트에서 확인한다
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(PostgresTestcontainersConfig.class)
+@Import(IntegrationTestcontainersConfig.class)
 class BookExternalCallTransactionTest {
 
   @MockitoBean private BookProviderPort bookProviderPort;

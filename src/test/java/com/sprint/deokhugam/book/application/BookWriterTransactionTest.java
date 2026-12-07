@@ -9,7 +9,7 @@ import com.sprint.deokhugam.book.application.dto.BookCreateRequest;
 import com.sprint.deokhugam.book.application.dto.BookDto;
 import com.sprint.deokhugam.book.application.provided.command.BookWriterUseCase;
 import com.sprint.deokhugam.book.application.required.ThumbnailStoragePort;
-import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
+import com.sprint.deokhugam.support.IntegrationTestcontainersConfig;
 import java.time.LocalDate;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
@@ -25,7 +25,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 // 트랜잭션은 스프링 프록시가 붙이므로 컨텍스트에서 확인한다. 테스트에 트랜잭션을 걸면 확인이 안 돼서 만든 도서는 직접 지운다
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(PostgresTestcontainersConfig.class)
+@Import(IntegrationTestcontainersConfig.class)
 class BookWriterTransactionTest {
 
   @MockitoBean private ThumbnailStoragePort thumbnailStoragePort;

@@ -12,7 +12,7 @@ import com.sprint.deokhugam.notification.domain.Notification;
 import com.sprint.deokhugam.notification.domain.NotificationType;
 import com.sprint.deokhugam.notification.domain.NotifyEvent;
 import com.sprint.deokhugam.review.domain.Review;
-import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
+import com.sprint.deokhugam.support.IntegrationTestcontainersConfig;
 import com.sprint.deokhugam.user.domain.User;
 import jakarta.persistence.EntityManager;
 import java.util.List;
@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** 커밋 후 리스너와 REQUIRES_NEW의 실제 저장을 확인하므로 테스트 자체에 @Transactional을 붙이지 않는다. */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(PostgresTestcontainersConfig.class)
+@Import(IntegrationTestcontainersConfig.class)
 @Tag("postgres")
 class NotificationEventIntegrationTest {
   @Autowired PlatformTransactionManager transactionManager;

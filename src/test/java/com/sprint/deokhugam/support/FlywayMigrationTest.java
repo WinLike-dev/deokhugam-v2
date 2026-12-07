@@ -16,7 +16,7 @@ import org.springframework.test.context.ActiveProfiles;
 // 빈 PostgreSQL에 Flyway V1 마이그레이션과 Hibernate validate가 함께 통과하는지 확인한다
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(PostgresTestcontainersConfig.class)
+@Import(IntegrationTestcontainersConfig.class)
 class FlywayMigrationTest {
 
   @Autowired private Flyway flyway;
