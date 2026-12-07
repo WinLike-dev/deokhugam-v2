@@ -90,9 +90,17 @@ public class CommentApplicationService implements CommentUseCase {
   @Override
   @Transactional
   public void hardDelete(UUID commentId, UUID userId) {
+    hardDelete(commentId, userId, false);
+  }
+
+  @Override
+  @Transactional
+  public void hardDelete(UUID commentId, UUID userId, boolean isAdmin) {
     // 논리 삭제된 댓글까지 찾는다
     Comment comment = commentFinder.findByIdIncludingDeleted(commentId);
-    verifyWriter(comment, userId);
+    if (!isAdmin) {
+      verifyWriter(comment, userId);
+    }
 
     if (!comment.isDeleted()) {
       decreaseCommentCount(comment.getReview());

@@ -13,6 +13,7 @@ import com.sprint.deokhugam.auth.adapter.security.JsonAuthenticationEntryPoint;
 import com.sprint.deokhugam.auth.adapter.security.JwtAuthenticationFilter;
 import com.sprint.deokhugam.auth.adapter.security.SecurityConfig;
 import com.sprint.deokhugam.auth.application.required.TokenProviderPort;
+import com.sprint.deokhugam.auth.application.required.TokenStorePort;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewDto;
 import com.sprint.deokhugam.dashboard.review.application.dto.PopularReviewSearchCondition;
@@ -44,6 +45,7 @@ public class PopularReviewControllerTest {
   @Autowired private MockMvc mockMvc;
   @MockitoBean private PopularReviewUseCase popularReviewUseCase;
   @MockitoBean private TokenProviderPort tokenProviderPort;
+  @MockitoBean private TokenStorePort tokenStorePort;
 
   @Test
   @DisplayName("인기 리뷰 조회 성공")

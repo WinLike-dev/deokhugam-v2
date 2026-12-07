@@ -41,7 +41,9 @@ public class SecurityConfig {
         .authorizeHttpRequests(
             auth -> {
               // 인증 없이 접근 가능한 엔드포인트
-              auth.requestMatchers(HttpMethod.POST, "/api/users", "/api/auth/login").permitAll();
+              auth.requestMatchers(
+                      HttpMethod.POST, "/api/users", "/api/auth/login", "/api/auth/reissue")
+                  .permitAll();
               auth.requestMatchers(HttpMethod.GET, "/api/books/info").authenticated();
               auth.requestMatchers(
                       HttpMethod.GET,
@@ -61,9 +63,24 @@ public class SecurityConfig {
                       "/actuator/health",
                       "/actuator/info")
                   .permitAll();
+
+              // ADMIN 전용 엔드포인트
+              auth.requestMatchers(HttpMethod.PATCH, "/api/books/*").hasRole("ADMIN");
+              auth.requestMatchers(
+                      HttpMethod.DELETE,
+                      "/api/books/*",
+                      "/api/books/*/hard",
+                      "/api/reviews/*/hard",
+                      "/api/comments/*/hard",
+                      "/api/users/hard/*")
+                  .hasRole("ADMIN");
+              auth.requestMatchers("/api/admin/**").hasRole("ADMIN");
               if (permitPrometheus) {
                 auth.requestMatchers("/actuator/prometheus").permitAll();
+              } else {
+                auth.requestMatchers("/actuator/prometheus").hasRole("ADMIN");
               }
+
               auth.anyRequest().authenticated();
             })
         .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

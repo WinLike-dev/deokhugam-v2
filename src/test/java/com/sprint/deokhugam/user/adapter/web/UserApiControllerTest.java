@@ -6,10 +6,14 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.sprint.deokhugam.auth.adapter.jwt.JwtProperties;
+import com.sprint.deokhugam.auth.adapter.web.AuthCookieHelper;
+import com.sprint.deokhugam.auth.application.provided.AuthUseCase;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.GlobalExceptionHandler;
 import com.sprint.deokhugam.common.pagination.CursorPageResponse;
 import com.sprint.deokhugam.support.SecurityTestHelper;
+import com.sprint.deokhugam.user.application.UserDeletionService;
 import com.sprint.deokhugam.user.application.dto.command.RegisterUserCommand;
 import com.sprint.deokhugam.user.application.dto.query.PowerUserSearchCond;
 import com.sprint.deokhugam.user.application.dto.result.PowerUserResult;
@@ -41,8 +45,22 @@ class UserApiControllerTest {
   private final UserCommand commands = mock(UserCommand.class);
   private final UserFinder finder = mock(UserFinder.class);
   private final UserCleanupUseCase cleanup = mock(UserCleanupUseCase.class);
+  private final AuthUseCase authUseCase = mock(AuthUseCase.class);
+  private final AuthCookieHelper authCookieHelper =
+      new AuthCookieHelper(
+          new JwtProperties(
+              "deokhugam-unit-test-jwt-secret-key-at-least-32-bytes",
+              "deokhugam",
+              java.time.Duration.ofMinutes(15),
+              java.time.Duration.ofDays(7),
+              false));
   private final MockMvc mvc =
-      MockMvcBuilders.standaloneSetup(new UserApiController(commands, finder, cleanup))
+      MockMvcBuilders.standaloneSetup(
+              new UserApiController(
+                  commands,
+                  finder,
+                  new UserDeletionService(commands, cleanup, authUseCase),
+                  authCookieHelper))
           .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
           .setControllerAdvice(new GlobalExceptionHandler())
           .build();
@@ -172,12 +190,13 @@ class UserApiControllerTest {
   }
 
   @Test
-  void 탈퇴는_인증_주체_ID를_전달하고_204를_반환한다() throws Exception {
+  void 탈퇴는_인증_주체_ID를_전달하고_세션을_무효화한_뒤_204를_반환한다() throws Exception {
     SecurityTestHelper.setPrincipal(ID, Role.USER);
-    mvc.perform(delete("/api/users/{id}", ID))
+    mvc.perform(delete("/api/users/{id}", ID).header("Authorization", "Bearer test-token"))
         .andExpect(status().isNoContent())
         .andExpect(content().string(""));
     verify(commands).withdraw(ID, ID);
+    verify(authUseCase).revokeAllSessions(ID, "test-token");
   }
 
   @Test

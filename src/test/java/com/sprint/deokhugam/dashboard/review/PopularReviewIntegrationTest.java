@@ -14,7 +14,7 @@ import com.sprint.deokhugam.review.adapter.persistence.ReviewJpaRepository;
 import com.sprint.deokhugam.review.adapter.persistence.ReviewLikeJpaRepository;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.ReviewLike;
-import com.sprint.deokhugam.support.PostgresTestcontainersConfig;
+import com.sprint.deokhugam.support.IntegrationTestcontainersConfig;
 import com.sprint.deokhugam.user.adapter.persistence.UserJpaRepository;
 import com.sprint.deokhugam.user.domain.Email;
 import com.sprint.deokhugam.user.domain.Password;
@@ -38,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 @AutoConfigureMockMvc
 @Transactional
 @ActiveProfiles("test")
-@Import(PostgresTestcontainersConfig.class)
+@Import(IntegrationTestcontainersConfig.class)
 public class PopularReviewIntegrationTest {
 
   @Autowired private MockMvc mockMvc;

@@ -4,11 +4,15 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.sprint.deokhugam.auth.application.required.TokenProviderPort;
 import com.sprint.deokhugam.auth.domain.AuthErrorCode;
 import com.sprint.deokhugam.auth.domain.AuthPrincipal;
+import com.sprint.deokhugam.auth.domain.ParsedAccessToken;
+import com.sprint.deokhugam.auth.domain.ParsedRefreshToken;
 import com.sprint.deokhugam.auth.domain.TokenPair;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.user.domain.Role;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -20,6 +24,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.MappedJwtClaimSetConverter;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.stereotype.Component;
@@ -47,35 +52,74 @@ public class NimbusJwtTokenProvider implements TokenProviderPort {
     SecretKey secretKey = new SecretKeySpec(keyBytes, "HmacSHA256");
     this.properties = properties;
     this.jwtEncoder = new NimbusJwtEncoder(new ImmutableSecret<>(secretKey));
-    this.jwtDecoder =
+    NimbusJwtDecoder decoder =
         NimbusJwtDecoder.withSecretKey(secretKey).macAlgorithm(MacAlgorithm.HS256).build();
+    MappedJwtClaimSetConverter converter = MappedJwtClaimSetConverter.withDefaults(Map.of());
+    decoder.setClaimSetConverter(
+        claims -> {
+          // Nimbus가 누락된 iat를 exp에서 추정하지 않도록 원본 클레임을 확인한다
+          if (claims.get("iat") == null) {
+            throw new IllegalArgumentException("토큰 발급 시각이 없습니다.");
+          }
+          return converter.convert(claims);
+        });
+    this.jwtDecoder = decoder;
   }
 
   @Override
   public TokenPair issueTokenPair(AuthPrincipal principal, String familyId) {
     Instant now = Instant.now();
+    String accessJti = UUID.randomUUID().toString();
+    String refreshJti = UUID.randomUUID().toString();
     String accessToken =
-        encodeToken(principal, TYPE_ACCESS, null, now, properties.accessExpiration());
+        encodeToken(principal, TYPE_ACCESS, accessJti, null, now, properties.accessExpiration());
     String refreshToken =
-        encodeToken(principal, TYPE_REFRESH, familyId, now, properties.refreshExpiration());
+        encodeToken(
+            principal, TYPE_REFRESH, refreshJti, familyId, now, properties.refreshExpiration());
     return new TokenPair(
         accessToken,
         refreshToken,
+        refreshJti,
+        familyId,
         properties.accessExpiration().toSeconds(),
         properties.refreshExpiration().toSeconds());
   }
 
   @Override
-  public AuthPrincipal parseAccessToken(String token) {
+  public ParsedAccessToken parseAccessToken(String token) {
+    Jwt jwt = decodeWithType(token, TYPE_ACCESS);
+    AuthPrincipal principal = extractPrincipal(jwt);
+    return new ParsedAccessToken(principal, jwt.getId(), jwt.getIssuedAt(), jwt.getExpiresAt());
+  }
+
+  @Override
+  public ParsedRefreshToken parseRefreshToken(String token) {
+    Jwt jwt = decodeWithType(token, TYPE_REFRESH);
+    AuthPrincipal principal = extractPrincipal(jwt);
+    String familyId = jwt.getClaimAsString(CLAIM_FAMILY);
+    if (familyId == null || familyId.isBlank() || jwt.getId() == null) {
+      throw new BusinessException(AuthErrorCode.INVALID_TOKEN, "Refresh 토큰 클레임이 누락되었습니다.");
+    }
+    return new ParsedRefreshToken(principal, jwt.getId(), familyId, jwt.getExpiresAt());
+  }
+
+  private Jwt decodeWithType(String token, String expectedType) {
     try {
       Jwt jwt = jwtDecoder.decode(token);
-      if (!TYPE_ACCESS.equals(jwt.getClaimAsString(CLAIM_TYPE))) {
-        throw new BusinessException(AuthErrorCode.INVALID_TOKEN, "Access 토큰이 아닙니다.");
+      if (!expectedType.equals(jwt.getClaimAsString(CLAIM_TYPE))) {
+        throw new BusinessException(AuthErrorCode.INVALID_TOKEN, "토큰 유형이 일치하지 않습니다.");
       }
-      UUID userId = UUID.fromString(jwt.getSubject());
-      String email = jwt.getClaimAsString(CLAIM_EMAIL);
-      Role role = Role.valueOf(jwt.getClaimAsString(CLAIM_ROLE));
-      return new AuthPrincipal(userId, email, role);
+      if (jwt.getId() == null
+          || jwt.getId().isBlank()
+          || jwt.getIssuedAt() == null
+          || jwt.getExpiresAt() == null) {
+        throw new BusinessException(AuthErrorCode.INVALID_TOKEN, "토큰 클레임이 누락되었습니다.");
+      }
+      // Redis 폐기 키의 TTL과 맞추기 위해 만료 유예를 허용하지 않는다
+      if (!jwt.getExpiresAt().isAfter(Instant.now())) {
+        throw new BusinessException(AuthErrorCode.INVALID_TOKEN, "만료된 토큰입니다.");
+      }
+      return jwt;
     } catch (BusinessException e) {
       throw e;
     } catch (JwtException | IllegalArgumentException e) {
@@ -83,19 +127,31 @@ public class NimbusJwtTokenProvider implements TokenProviderPort {
     }
   }
 
+  private AuthPrincipal extractPrincipal(Jwt jwt) {
+    try {
+      UUID userId = UUID.fromString(jwt.getSubject());
+      String email = jwt.getClaimAsString(CLAIM_EMAIL);
+      Role role = Role.valueOf(jwt.getClaimAsString(CLAIM_ROLE));
+      return new AuthPrincipal(userId, email, role);
+    } catch (IllegalArgumentException | NullPointerException e) {
+      throw new BusinessException(AuthErrorCode.INVALID_TOKEN, "토큰 주체 파싱 실패", e);
+    }
+  }
+
   private String encodeToken(
       AuthPrincipal principal,
       String type,
+      String jti,
       String familyId,
       Instant now,
-      java.time.Duration expiration) {
+      Duration expiration) {
     JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
     JwtClaimsSet.Builder claims =
         JwtClaimsSet.builder()
             .issuer(properties.issuer())
             .issuedAt(now)
             .expiresAt(now.plus(expiration))
-            .id(UUID.randomUUID().toString())
+            .id(jti)
             .subject(principal.userId().toString())
             .claim(CLAIM_EMAIL, principal.email())
             .claim(CLAIM_ROLE, principal.role().name())

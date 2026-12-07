@@ -19,6 +19,7 @@ import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.ReviewLike;
 import com.sprint.deokhugam.review.domain.exception.ReviewErrorCode;
 import com.sprint.deokhugam.user.application.provided.query.UserFinder;
+import com.sprint.deokhugam.user.domain.Role;
 import com.sprint.deokhugam.user.domain.User;
 import com.sprint.deokhugam.user.domain.ranking.ActivityEvent;
 import java.time.Instant;
@@ -172,13 +173,13 @@ public class ReviewApplicationService implements ReviewUseCase {
   @Override
   @Transactional
   public void hardDeleteReview(UUID reviewId, UUID requestUserId) {
-    userFinder.findByIdOrThrow(requestUserId);
+    User requester = userFinder.findByIdOrThrow(requestUserId);
     Review review =
         reviewRepositoryPort
             .getByIdIncludingDeleted(reviewId)
             .orElseThrow(() -> new BusinessException(ReviewErrorCode.NOT_FOUND));
 
-    if (!review.getUser().getId().equals(requestUserId)) {
+    if (requester.getRole() != Role.ADMIN && !review.getUser().getId().equals(requestUserId)) {
       throw new BusinessException(ReviewErrorCode.FORBIDDEN);
     }
 
