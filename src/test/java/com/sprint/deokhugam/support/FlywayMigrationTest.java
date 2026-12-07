@@ -27,7 +27,7 @@ class FlywayMigrationTest {
   void migrationsApplied() {
     MigrationInfo current = flyway.info().current();
     assertThat(current).isNotNull();
-    assertThat(current.getVersion().getVersion()).isEqualTo("3");
+    assertThat(current.getVersion().getVersion()).isEqualTo("4");
 
     List<String> tables =
         jdbcTemplate.queryForList(
@@ -80,6 +80,26 @@ class FlywayMigrationTest {
             "idx_reviews_rating_created_at_id",
             "idx_notifications_confirmed_at",
             "idx_popular_reviews_period_rank",
-            "idx_user_social_accounts_user_id");
+            "idx_user_social_accounts_user_id",
+            "uk_reviews_user_book_active",
+            "idx_users_ranking_daily",
+            "idx_users_ranking_weekly",
+            "idx_users_ranking_monthly",
+            "idx_users_ranking_all_time");
+
+    // 활성 리뷰 중복 방지는 논리 삭제 행을 뺀 부분 유니크 인덱스여야 한다
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select indexdef from pg_indexes where indexname = 'uk_reviews_user_book_active'",
+                String.class))
+        .contains("UNIQUE", "(user_id, book_id)", "WHERE (deleted_at IS NULL)");
+    assertThat(
+            jdbcTemplate.queryForObject(
+                """
+                select column_default from information_schema.columns
+                where table_schema = 'public' and table_name = 'reviews' and column_name = 'version'
+                """,
+                String.class))
+        .isEqualTo("0");
   }
 }

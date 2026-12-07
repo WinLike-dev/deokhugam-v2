@@ -29,6 +29,7 @@ import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,11 +39,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -50,7 +51,7 @@ import tools.jackson.databind.ObjectMapper;
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(IntegrationTestcontainersConfig.class)
-@Transactional
+// 리뷰 쓰기는 별도 트랜잭션에서 실행되므로 픽스처를 커밋하고 테스트마다 비운다
 class AuthIntegrationTest {
 
   @Autowired private MockMvc mockMvc;
@@ -61,6 +62,12 @@ class AuthIntegrationTest {
   @Autowired private CommentJpaRepository commentJpaRepository;
   @Autowired private PasswordHasher passwordHasher;
   @Autowired private MeterRegistry meterRegistry;
+  @Autowired private JdbcTemplate jdbc;
+
+  @AfterEach
+  void tearDown() {
+    jdbc.execute("truncate table users, books cascade");
+  }
 
   private record AuthSession(UUID userId, String email, String accessToken, Cookie refreshCookie) {}
 
@@ -312,6 +319,7 @@ class AuthIntegrationTest {
             Book.create("RBAC도서", "저자", "설명", "출판사", LocalDate.of(2024, 1, 1), null, null));
     Review review = reviewJpaRepository.save(Review.create(5, "유저리뷰", savedUser, book));
     book.addReview(5);
+    bookJpaRepository.save(book);
     Comment comment = commentJpaRepository.save(Comment.create(review, savedUser, "유저댓글"));
 
     MockMultipartFile updateBookPart =

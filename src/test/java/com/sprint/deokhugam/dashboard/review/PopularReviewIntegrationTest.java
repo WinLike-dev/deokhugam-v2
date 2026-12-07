@@ -74,9 +74,20 @@ public class PopularReviewIntegrationTest {
                 null,
                 "https://example.com/thumbnails/testTitle.jpg"));
 
+    Book secondBook =
+        bookJpaRepository.save(
+            Book.create(
+                "testTitle2",
+                "testAuthor",
+                "testDescription",
+                "testPublisher",
+                LocalDate.of(2011, 1, 2),
+                null,
+                "https://example.com/thumbnails/testTitle2.jpg"));
+
     // 인기 리뷰: 좋아요 1 + 댓글 2 = 1.7점 / 일반 리뷰: 좋아요 1 = 0.3점
     popularReview = reviewJpaRepository.save(Review.create(5, "popularReview", writer, book));
-    normalReview = reviewJpaRepository.save(Review.create(3, "normalReview", writer, book));
+    normalReview = reviewJpaRepository.save(Review.create(3, "normalReview", writer, secondBook));
 
     reviewLikeJpaRepository.save(ReviewLike.init(popularReview, saveUser()));
     reviewLikeJpaRepository.save(ReviewLike.init(normalReview, saveUser()));

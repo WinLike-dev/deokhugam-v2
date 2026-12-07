@@ -2,6 +2,7 @@ package com.sprint.deokhugam.review.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -9,13 +10,16 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.sprint.deokhugam.book.application.provided.command.BookReviewStatsCommand;
+import com.sprint.deokhugam.book.application.provided.query.BookFinder;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.comment.application.provided.CommentUseCase;
 import com.sprint.deokhugam.common.exception.BusinessException;
+import com.sprint.deokhugam.common.lock.LockTemplate;
 import com.sprint.deokhugam.review.application.required.ReviewLikeRepositoryPort;
 import com.sprint.deokhugam.review.application.required.ReviewRepositoryPort;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.exception.ReviewErrorCode;
+import com.sprint.deokhugam.support.LockTestSupport;
 import com.sprint.deokhugam.user.application.provided.query.UserFinder;
 import com.sprint.deokhugam.user.domain.Role;
 import com.sprint.deokhugam.user.domain.User;
@@ -26,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -35,6 +40,8 @@ class ReviewApplicationServiceHardDeleteTest {
   @Mock ReviewLikeRepositoryPort reviewLikeRepositoryPort;
   @Mock CommentUseCase commentUseCase;
   @Mock BookReviewStatsCommand bookReviewStatsCommand;
+  @Mock BookFinder bookFinder;
+  @Spy LockTemplate lockTemplate = LockTestSupport.pessimistic();
   @InjectMocks ReviewApplicationService service;
 
   private UUID userId;
@@ -50,6 +57,9 @@ class ReviewApplicationServiceHardDeleteTest {
     user = mock(User.class);
     book = mock(Book.class);
     review = Review.create(3, "내용", user, book);
+    lenient()
+        .when(reviewRepositoryPort.findBookIdById(reviewId))
+        .thenReturn(Optional.of(UUID.randomUUID()));
   }
 
   @Test
@@ -86,7 +96,7 @@ class ReviewApplicationServiceHardDeleteTest {
   @Test
   void 리뷰가_없으면_물리삭제하지_않는다() {
     // given
-    when(reviewRepositoryPort.getByIdIncludingDeleted(reviewId)).thenReturn(Optional.empty());
+    when(reviewRepositoryPort.findBookIdById(reviewId)).thenReturn(Optional.empty());
 
     // when
     BusinessException exception =
