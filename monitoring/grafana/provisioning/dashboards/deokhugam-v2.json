@@ -1,0 +1,431 @@
+{
+  "uid": "deokhugam-v2",
+  "title": "Deokhugam v2 - Observability Overview",
+  "timezone": "Asia/Seoul",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "HTTP / HikariCP / JVM",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 1 }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "HTTP RPS by URI & Status",
+      "gridPos": { "x": 0, "y": 1, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (uri, status) (rate(http_server_requests_seconds_count{uri!~\"/actuator.*\"}[30s]))",
+          "legendFormat": "{{uri}} [{{status}}]"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "HTTP Latency p50 / p95 / p99",
+      "gridPos": { "x": 12, "y": 1, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*\"}[30s])))",
+          "legendFormat": "p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*\"}[30s])))",
+          "legendFormat": "p95"
+        },
+        {
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{uri!~\"/actuator.*\"}[30s])))",
+          "legendFormat": "p99"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "HikariCP Connections (Active / Pending / Idle / Max)",
+      "gridPos": { "x": 0, "y": 9, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "hikaricp_connections_active", "legendFormat": "active" },
+        { "refId": "B", "expr": "hikaricp_connections_pending", "legendFormat": "pending" },
+        { "refId": "C", "expr": "hikaricp_connections_idle", "legendFormat": "idle" },
+        { "refId": "D", "expr": "hikaricp_connections_max", "legendFormat": "max" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "HikariCP Acquire Max & Timeouts",
+      "gridPos": { "x": 12, "y": 9, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hikaricp_connections_acquire_seconds_max",
+          "legendFormat": "acquire max (s)"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(hikaricp_connections_timeout_total[1m])",
+          "legendFormat": "timeouts/s"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "JVM Heap Used vs Max",
+      "gridPos": { "x": 0, "y": 17, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "sum(jvm_memory_used_bytes{area=\"heap\"})", "legendFormat": "heap used" },
+        { "refId": "B", "expr": "sum(jvm_memory_max_bytes{area=\"heap\"})", "legendFormat": "heap max" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "bytes" } }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "JVM GC Pause Max & Process CPU",
+      "gridPos": { "x": 12, "y": 17, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "jvm_gc_pause_seconds_max", "legendFormat": "gc pause max (s)" },
+        { "refId": "B", "expr": "process_cpu_usage", "legendFormat": "process cpu (0-1)" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "row",
+      "title": "Auth & Redis Cache",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": { "x": 0, "y": 25, "w": 24, "h": 1 }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Auth Login Rate by Type & Result",
+      "gridPos": { "x": 0, "y": 26, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (type, result) (rate(deokhugam_auth_login_total[1m]))",
+          "legendFormat": "{{type}} [{{result}}]"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Auth Refresh Token Reuse Detected (5m increase)",
+      "gridPos": { "x": 12, "y": 26, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "increase(deokhugam_auth_token_reuse_detected_total[5m])",
+          "legendFormat": "reuse detected"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Redis Cache Requests by Cache & Result",
+      "gridPos": { "x": 0, "y": 34, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (cache, result) (rate(deokhugam_cache_requests_total[30s]))",
+          "legendFormat": "{{cache}} [{{result}}]"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Redis Cache Hit Ratio",
+      "gridPos": { "x": 12, "y": 34, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (cache) (rate(deokhugam_cache_requests_total{result=\"hit\"}[1m])) / clamp_min(sum by (cache) (rate(deokhugam_cache_requests_total{result=~\"hit|miss\"}[1m])), 1e-9)",
+          "legendFormat": "{{cache}}"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 } }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Cache Load Duration Max & Avg",
+      "gridPos": { "x": 0, "y": 42, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "deokhugam_cache_load_seconds_max",
+          "legendFormat": "{{cache}} max"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(deokhugam_cache_load_seconds_sum[1m]) / clamp_min(rate(deokhugam_cache_load_seconds_count[1m]), 1e-9)",
+          "legendFormat": "{{cache}} avg"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 14,
+      "type": "row",
+      "title": "Concurrency Locks & Spring Batch 6",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": { "x": 0, "y": 50, "w": 24, "h": 1 }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Lock Acquire Outcome Rate by Strategy & Resource",
+      "gridPos": { "x": 0, "y": 51, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (strategy, resource, outcome) (rate(deokhugam_lock_acquire_total[30s]))",
+          "legendFormat": "{{strategy}}/{{resource}} [{{outcome}}]"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Lock Acquire Duration Max & Avg",
+      "gridPos": { "x": 12, "y": 51, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "deokhugam_lock_acquire_seconds_max",
+          "legendFormat": "{{strategy}}/{{resource}} max"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(deokhugam_lock_acquire_seconds_sum[1m]) / clamp_min(rate(deokhugam_lock_acquire_seconds_count[1m]), 1e-9)",
+          "legendFormat": "{{strategy}}/{{resource}} avg"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Spring Batch Job Duration Max",
+      "gridPos": { "x": 0, "y": 59, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "deokhugam_batch_job_duration_seconds_max",
+          "legendFormat": "{{job}} [{{status}}] max"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Spring Batch Items (15m increase)",
+      "gridPos": { "x": 12, "y": 59, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (job, step, type) (increase(deokhugam_batch_items_total[15m]))",
+          "legendFormat": "{{job}}/{{step}} [{{type}}]"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "type": "row",
+      "title": "Transactional Outbox / Kafka / DLQ",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": { "x": 0, "y": 67, "w": 24, "h": 1 }
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Outbox Pending Count & Lag",
+      "gridPos": { "x": 0, "y": 68, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "expr": "deokhugam_outbox_pending_count", "legendFormat": "pending" },
+        { "refId": "B", "expr": "deokhugam_outbox_lag_seconds", "legendFormat": "lag (s)" }
+      ]
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Outbox Publish Rate by Result",
+      "gridPos": { "x": 12, "y": 68, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (result) (rate(deokhugam_outbox_publish_total[30s]))",
+          "legendFormat": "{{result}}"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Kafka Consumer Lag by Topic & Client",
+      "gridPos": { "x": 0, "y": 76, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (topic, client_id) (kafka_consumer_fetch_manager_records_lag_max)",
+          "legendFormat": "{{topic}} [{{client_id}}]"
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Kafka Idempotency Duplicates & DLQ (5m increase)",
+      "gridPos": { "x": 12, "y": 76, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (group) (increase(deokhugam_kafka_idempotency_duplicate_total[5m]))",
+          "legendFormat": "duplicate {{group}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (topic) (increase(deokhugam_kafka_dlq_total[5m]))",
+          "legendFormat": "dlq {{topic}}"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "type": "row",
+      "title": "Elasticsearch + Nori & Circuit Breaker",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": { "x": 0, "y": 84, "w": 24, "h": 1 }
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "Search Query Rate by Engine / Target / Fallback",
+      "gridPos": { "x": 0, "y": 85, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (engine, target, fallback) (rate(deokhugam_search_query_total[30s]))",
+          "legendFormat": "{{engine}}/{{target}} [fallback={{fallback}}]"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Search Query Latency Avg & Max",
+      "gridPos": { "x": 12, "y": 85, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(deokhugam_search_query_seconds_sum[30s]) / clamp_min(rate(deokhugam_search_query_seconds_count[30s]), 1e-9)",
+          "legendFormat": "{{engine}}/{{target}} avg"
+        },
+        {
+          "refId": "B",
+          "expr": "deokhugam_search_query_seconds_max",
+          "legendFormat": "{{engine}}/{{target}} max"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s" } }
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "Resilience4j esSearch State",
+      "gridPos": { "x": 0, "y": 93, "w": 8, "h": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "resilience4j_circuitbreaker_state{name=\"esSearch\"}",
+          "legendFormat": "{{state}}"
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "Resilience4j esSearch Not Permitted",
+      "gridPos": { "x": 8, "y": 93, "w": 8, "h": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(resilience4j_circuitbreaker_not_permitted_calls_total{name=\"esSearch\"}[30s])",
+          "legendFormat": "not permitted/s"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "reqps" } }
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "Resilience4j esSearch Failure Rate",
+      "gridPos": { "x": 16, "y": 93, "w": 8, "h": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "resilience4j_circuitbreaker_failure_rate{name=\"esSearch\"}",
+          "legendFormat": "failure rate"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100 } }
+    }
+  ]
+}
