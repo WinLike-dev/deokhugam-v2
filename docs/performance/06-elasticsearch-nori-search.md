@@ -160,12 +160,12 @@ Spring Data `@Document`와 `ElasticsearchRepository`는 쓰지 않는다. 애플
 | `spring.elasticsearch.uris` | `http://localhost:9201` | 검색 전용 ES (`ES_SEARCH_URIS`) |
 | `spring.elasticsearch.connection-timeout` | `1s` | 연결 타임아웃 |
 | `spring.elasticsearch.socket-timeout` | `2s` | 응답 타임아웃 |
-| `app.search.engine` | `querydsl` | 검색 엔진 (`SEARCH_ENGINE`). PR #13에서 `elasticsearch`로 전환 |
+| `app.search.engine` | `elasticsearch` | 검색 엔진 (`SEARCH_ENGINE`, `querydsl`로 즉시 롤백 가능) |
 | `app.search.fallback-enabled` | `true` | ES 실패 시 QueryDSL 대체 (`SEARCH_FALLBACK_ENABLED`) |
 | `app.search.books-alias` | `deokhugam_books` | 도서 Alias (`ES_BOOKS_ALIAS`) |
 | `app.search.reviews-alias` | `deokhugam_reviews` | 리뷰 Alias (`ES_REVIEWS_ALIAS`) |
 
-애플리케이션 기본 엔진은 `querydsl`이다. PR #12는 검색 어댑터와 Fallback 기반만 추가하고, Kafka 동기화와 Batch 재색인이 붙는 PR #13에서 `elasticsearch`로 전환한다.
+기본 검색 엔진은 PR #12에서 어댑터·Fallback 기반을 먼저 검증한 뒤 PR #13에서 Kafka 동기화·Batch 재색인과 함께 `elasticsearch`로 전환했다. 장애나 롤백이 필요하면 `SEARCH_ENGINE=querydsl`로 즉시 되돌릴 수 있다.
 
 ### 검증
 
@@ -185,4 +185,129 @@ Spring Data `@Document`와 `ElasticsearchRepository`는 쓰지 않는다. 애플
 | 메트릭 | `/actuator/prometheus`에 `deokhugam_search_query_seconds`, `deokhugam_search_query_total{fallback="true"}`, `resilience4j_circuitbreaker_state{name="esSearch"}` 노출 |
 | 입력 오류 | 잘못된 `orderBy`·`cursor` 400은 회로를 열지 않음 |
 
-3장 After k6 비교, Kafka 동기화·Batch 재색인, 장애 Fallback 실측은 PR #13에서 추가한다.
+## 3. PR #13 변경 내용 및 After 실측 (Kafka 동기화 · Batch 무중단 재색인 · ES 장애 Fallback)
+
+### 색인 유지 구조
+
+| 경로 | 구성 | 동작 |
+| --- | --- | --- |
+| 실시간 증분 동기화 | `BookSearchSyncKafkaConsumer`(`deokhugam-es-book-sync`), `ReviewSearchSyncKafkaConsumer`(`deokhugam-es-review-sync`) | Outbox → Kafka 이벤트를 `IdempotentEventExecutor`(`processed_events`)로 멱등 소비해 ES Upsert/Delete. `BOOK_UPDATED` 시 리뷰 문서의 `bookTitle`·`bookThumbnailUrl`도 `updateByQuery`로 갱신 |
+| 전량 무중단 재색인 | `bookReindexJob`, `reviewReindexJob` (`POST /api/admin/batches/{jobName}/run`, `ROLE_ADMIN`) | `prepareStep`(`{alias}_v{ts}` 스테이징 생성, `refresh_interval=-1`, 라이브 Alias 대신 `{alias}_reindexing`만 연결) → `reindexStep`(JDBC Keyset Paging + Chunk 500 Bulk `create`) → `swapAliasStep`(`refresh_interval=1s` 복원, refresh, `_aliases` 원자적 스왑, 구 인덱스 삭제). 실패 시 기존 Alias는 그대로 두고 고아 스테이징 인덱스만 정리하며, 잡은 재시작하지 않고 새 `runId`로 처음부터 돈다 |
+
+재색인 도중의 변경은 다음처럼 처리한다.
+
+| 상황 | 처리 |
+| --- | --- |
+| 배치가 읽고 지나간 행이 스왑 전에 바뀜 | 실시간 동기화가 `{alias}_reindexing`에 먼저 쓰고 라이브 Alias에 써서 스왑 시점과 겹쳐도 변경이 남는다 |
+| 실시간 동기화가 먼저 쓴 문서를 배치가 다시 씀 | Bulk를 `create`로 보내 409는 건너뛴다. 최신 문서를 덮어쓰지 않는다 |
+| 재색인 중 `BOOK_UPDATED` | 스테이징을 refresh한 뒤 리뷰 비정규화 필드도 `updateByQuery`로 맞춘다 |
+| Alias가 사라진 상태에서 쓰기 | `require_alias=true`라 같은 이름의 일반 인덱스가 자동 생성되지 않고 실패 → Kafka 재시도 |
+
+남는 한계: 한 Chunk를 읽고 Bulk로 쓰기 전 사이에 같은 행이 삭제되면 스테이징에 남을 수 있다(다음 재색인에서 정리). 사용자 닉네임 변경은 이벤트가 없어 리뷰 문서의 `userNickname`은 재색인 때 맞춰진다. 검색 엔진을 `elasticsearch`로 처음 켠 뒤에는 초기 전량 재색인을 한 번 실행해야 한다.
+
+### 초기 전량 재색인 및 Alias Swap 실측 (`large` 시드)
+
+2026-12-08 KST, 동일한 `large` 시드(활성 도서 50,000건, 활성 리뷰 200,000건)와 로컬 Elasticsearch 8.17.4 + `analysis-nori`(`127.0.0.1:9201`, 힙 512MB)에서 Admin API로 재색인 잡을 실행했다.
+
+| 잡 | readCount | writeCount | skipCount | 소요 시간 | 처리 속도 | 결과 Alias 대상 인덱스 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `bookReindexJob` (초기) | 50,000 | 50,000 | 0 | 9.64s | 5,187 docs/s | `deokhugam_books_v20261208083739609` |
+| `reviewReindexJob` (초기) | 200,000 | 200,000 | 0 | 24.74s | 8,084 docs/s | `deokhugam_reviews_v20261208083749241` |
+| `bookReindexJob` (2차 스왑) | 50,000 | 50,000 | 0 | 14.23s | 3,514 docs/s | `deokhugam_books_v20261208083937594` (구 인덱스 자동 삭제) |
+
+ES `_analyze` 및 단건 `_search` 내부 `took` 확인:
+
+| API | 인덱스 | 질의 | 결과 |
+| --- | --- | --- | --- |
+| `_analyze` (`ko_nori`) | `deokhugam_books` | `자바프로그래밍` | `['자바', '프로그래밍']` |
+| `_analyze` (`ko_nori`) | `deokhugam_books` | `자바 프로그래밍` | `['자바', '프로그래밍']` |
+| `_analyze` (`ko_nori`) | `deokhugam_books` | `한빛미디어` | `['한', '빛', '미디어']` |
+| `_analyze` (`ko_nori`) | `deokhugam_reviews` | `트래픽 병목이` | `['트래픽', '병목', '병', '목']` |
+| `_analyze` (`ko_nori`) | `deokhugam_reviews` | `실행 계획을` | `['실행', '계획']` |
+| `_search` (`track_total_hits=true`) | `deokhugam_books` | `자바 프로그래밍` | `took=5ms`, `total=2,500` |
+| `_search` (`track_total_hits=true`) | `deokhugam_books` | `성능 튜닝` | `took=7ms`, `total=50,000` |
+| `_search` (`track_total_hits=true`) | `deokhugam_reviews` | `트래픽 병목이` | `took=34ms`, `total=40,000` |
+| `_search` (`track_total_hits=true`) | `deokhugam_reviews` | `실행 계획을` | `took=17ms`, `total=40,000` |
+
+### 재현율 Before vs After (10건)
+
+| 대상 | 키워드 | Before (`ILIKE`) | After (ES + Nori) | 변화 |
+| --- | --- | ---: | ---: | --- |
+| books | `자바프로그래밍` | 2,500 | 2,500 | 유지 |
+| books | `자바 프로그래밍` | 0 | 2,500 | 복합명사 분해로 복구 |
+| books | `스프링 부트` | 0 | 2,500 | 복합명사 분해로 복구 |
+| books | `데이터베이스 설계` | 0 | 2,500 | 복합명사 분해로 복구 |
+| books | `성능 튜닝` | 0 | 50,000 | `description` 색인으로 복구 |
+| books | `한빛미디어` | 0 | 5,001 | `publisher` 색인으로 복구 |
+| reviews | `트래픽 병목` | 40,000 | 40,000 | 유지 |
+| reviews | `자바 프로그래밍` | 0 | 40,000 | 복합명사 분해로 복구 |
+| reviews | `트래픽 병목이` | 0 | 40,000 | 조사 제거로 복구 |
+| reviews | `실행 계획을` | 0 | 40,000 | 조사 제거로 복구 |
+
+10건 중 2건 매칭(20%)에서 10건 전량 매칭(100%)으로 개선됐다.
+
+### k6 부하 Before vs After (100 VU, warmup 5s + measure 25s, 도서 50% + 리뷰 50%)
+
+| 항목 | Before (QueryDSL `LIKE`) | After (ES + Nori) | 변화 |
+| --- | ---: | ---: | ---: |
+| 전체 완료 요청 | 247 | 45,434 | 183.9배 |
+| 전체 RPS | 9.88 | 1,817.36 | 183.9배 |
+| 2xx / 4xx / 5xx | 247 / 0 / 0 | 45,434 / 0 / 0 | 오류 0건 유지 |
+| `zero_hit_rate` | 49% | 0% | -49%p |
+| 평균 지연 (ms) | 12,467.01 | 54.77 | -99.56% |
+| p50 지연 (ms) | 11,242.30 | 46.40 | -99.59% |
+| p95 지연 (ms) | 18,545.74 | 96.08 | -99.48% |
+| p99 지연 (ms) | 22,907.74 | 131.52 | -99.43% |
+| 최대 지연 (ms) | 30,995.18 | 195.49 | -99.37% |
+
+엔드포인트별 After 상세:
+
+| 항목 | `books_search` | `reviews_search` |
+| --- | ---: | ---: |
+| 완료 요청 / RPS | 22,853 / 914.12 | 22,581 / 903.24 |
+| `zero_hit_rate` | 0% | 0% |
+| 평균 / p50 (ms) | 54.38 / 45.99 | 55.17 / 46.76 |
+| p95 / p99 / 최대 (ms) | 95.76 / 131.49 / 193.77 | 96.58 / 131.55 / 195.49 |
+
+### DB 부하 및 Prometheus 지표 Before vs After
+
+| 지표 | Before (QueryDSL `LIKE`) | After (ES + Nori) | 변화 |
+| --- | ---: | ---: | ---: |
+| `hikaricp_connections_active` 피크 | 10 | 1 | -90.0% (배경 폴링만 점유) |
+| `hikaricp_connections_pending` 피크 | 190 | 0 | -100% |
+| `hikaricp_connections_acquire_seconds_max` | 25.81s | 0.003s | -99.99% |
+| `process_cpu_usage` 피크 | 15.65% | 43.24% | 184배 처리량에 따른 CPU 사용 |
+| `pg_stat_database` `xact_commit` 증분 | +1,422 | +189 | -86.7% |
+| `pg_stat_database` `tup_returned` 증분 | +154,045,597 | +51,957 | -99.97% |
+| `pg_stat_database` `tup_fetched` 증분 | +58,922,361 | +7,063 | -99.99% |
+| `pg_stat_database` `blks_read` 증분 | +14,388,275 | +1,316 | -99.99% |
+| `pg_stat_database` `blks_hit` 증분 | +164,900,011 | +74,629 | -99.95% |
+| `deokhugam_search_query_total` (`es`, `fallback=false`) | - | books 25,302 / reviews 24,965 | ES 전량 처리 |
+| `resilience4j_circuitbreaker_state{name="esSearch"}` | - | `closed=1.0`, `open=0.0` | 정상 유지 |
+
+비로그인 ES 검색 경로에서 DB 트랜잭션을 열지 않도록 분리했기 때문에, 처리량이 183.9배 늘어난 100 VU 부하에서도 HikariCP 대기는 0, PostgreSQL 튜플 스캔은 99.97% 감소했다.
+
+### ES 컨테이너 중단 장애 Fallback 및 자동 복구 실측
+
+30 VU 검색 부하(`warmup=2s`, `duration=25s`) 도중 실행 6초 시점에 `docker stop deokhugam-v2-elasticsearch-search-1`으로 검색 ES를 강제 중단하고, k6 종료 후 컨테이너를 재기동해 `waitDurationInOpenState`(10초) 경과 뒤 프로브 요청 5건을 보냈다.
+
+| 항목 | 실측 값 |
+| --- | --- |
+| 장애 구간 k6 전체 요청 / RPS | 9,612 / 384.48 |
+| 상태 코드 (`2xx` / `4xx` / `5xx`) | 9,612 / 0 / 0 (`5xx` 0.00%) |
+| 지연 (평균 / p50 / p95 / p99 / 최대) | 80.53ms / 11.77ms / 23.86ms / 2,355.96ms / 8,429.32ms |
+| 장애 중 `resilience4j_circuitbreaker_state{name="esSearch"}` | `open=1.0`, `closed=0.0` |
+| 실패 호출 / 회로 차단(`not_permitted`) | 36건 / 218건 (OPEN 이후 ES 타임아웃 대기 없이 즉시 Fallback) |
+| QueryDSL Fallback 처리 건수 (`fallback=true`) | books 131건, reviews 123건 (총 254건, 전건 200) |
+| ES 재기동(8초) + 11초 대기 후 5건 프로브 | `closed=1.0`, `open=0.0` 자동 복구 (`es` 카운터 +5 증가) |
+| 복구 후 2차 `bookReindexJob` | 50,000건 `COMPLETED` (14.23s), `deokhugam_books` Alias 원자적 교체 및 구 인덱스 자동 삭제 확인 |
+
+### 통합 테스트 검증
+
+`ElasticsearchSyncReindexIntegrationTest`가 PostgreSQL·Redis·Kafka·ES 8.17.4(Nori) Testcontainers에서 다음을 검증한다.
+
+- `POST /api/admin/batches/{bookReindexJob|reviewReindexJob}/run`: `USER` 403, `ADMIN` 200 `COMPLETED`, 논리 삭제 행 제외 및 Nori 검색 확인
+- 2차 재색인 시 새 버전 인덱스로 `_aliases` 원자적 스왑과 구 인덱스 삭제 확인
+- 재색인 도중 도서 수정·삭제와 리뷰 비정규화 필드 갱신이 스테이징 인덱스에도 반영돼 스왑 뒤에도 유지되는지 확인
+- 도서 생성·수정(리뷰 문서 `bookTitle` 연동 갱신)·논리 삭제 및 리뷰 생성·수정·좋아요 토글·논리 삭제의 Outbox → Kafka → ES 실시간 동기화 확인
+- 동일 `eventId` 중복 소비 시 `processed_events` 멱등 스킵 및 `deokhugam_kafka_idempotency_duplicate_total` 증가 확인

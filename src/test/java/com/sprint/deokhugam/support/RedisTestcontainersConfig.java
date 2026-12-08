@@ -11,7 +11,17 @@ import org.testcontainers.utility.DockerImageName;
 public class RedisTestcontainersConfig {
 
   private static final GenericContainer<?> REDIS =
-      new GenericContainer<>(DockerImageName.parse("redis:7-alpine")).withExposedPorts(6379);
+      new SharedRedisContainer(DockerImageName.parse("redis:7-alpine")).withExposedPorts(6379);
+
+  private static final class SharedRedisContainer extends GenericContainer<SharedRedisContainer> {
+    private SharedRedisContainer(DockerImageName imageName) {
+      super(imageName);
+    }
+
+    // Spring TestContext 캐시 축출 시 SmartLifecycle이 공유 컨테이너를 끄지 않게 막는다 (종료 시 Ryuk 정리)
+    @Override
+    public void stop() {}
+  }
 
   static {
     REDIS.start();

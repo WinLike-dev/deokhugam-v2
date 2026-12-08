@@ -19,9 +19,12 @@ public class ElasticsearchTestcontainersConfig {
 
   private static final ElasticsearchContainer ELASTICSEARCH =
       new ElasticsearchContainer(
-              DockerImageName.parse(IMAGE.get())
-                  .asCompatibleSubstituteFor("docker.elastic.co/elasticsearch/elasticsearch"))
-          .withEnv("xpack.security.enabled", "false")
+          DockerImageName.parse(IMAGE.get())
+              .asCompatibleSubstituteFor("docker.elastic.co/elasticsearch/elasticsearch")) {
+        // Spring TestContext 캐시 축출 시 SmartLifecycle이 공유 컨테이너를 끄지 않게 막는다 (종료 시 Ryuk 정리)
+        @Override
+        public void stop() {}
+      }.withEnv("xpack.security.enabled", "false")
           .withEnv("ES_JAVA_OPTS", "-Xms256m -Xmx256m")
           // CI 러너 디스크 사용률이 높아도 샤드 배치가 막히지 않게 한다
           .withEnv("cluster.routing.allocation.disk.threshold_enabled", "false")

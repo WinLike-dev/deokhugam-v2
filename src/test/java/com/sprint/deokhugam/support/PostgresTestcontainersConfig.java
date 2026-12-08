@@ -10,8 +10,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 public class PostgresTestcontainersConfig {
 
   private static final PostgreSQLContainer POSTGRES =
-      new PostgreSQLContainer("postgres:15-alpine")
-          .withDatabaseName("deokhugam_test")
+      new PostgreSQLContainer("postgres:15-alpine") {
+        // Spring TestContext 캐시 축출 시 SmartLifecycle이 공유 컨테이너를 끄지 않게 막는다 (종료 시 Ryuk 정리)
+        @Override
+        public void stop() {}
+      }.withDatabaseName("deokhugam_test")
           .withUsername("deokhugam")
           .withPassword("test-password")
           .withCommand("postgres", "-c", "max_connections=200");
