@@ -7,6 +7,8 @@ public final class ConsumerGroups {
   public static final String USER_ACTIVITY = "deokhugam-user-activity";
   public static final String STORAGE = "deokhugam-storage";
   public static final String POPULAR_BOOK = "deokhugam-popular-book";
+  public static final String ES_BOOK_SYNC = "deokhugam-es-book-sync";
+  public static final String ES_REVIEW_SYNC = "deokhugam-es-review-sync";
 
   private ConsumerGroups() {}
 }

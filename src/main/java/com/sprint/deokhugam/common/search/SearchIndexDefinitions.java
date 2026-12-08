@@ -8,6 +8,7 @@ public final class SearchIndexDefinitions {
   static final String ANALYSIS_SETTINGS =
       """
       {
+        %s
         "number_of_shards": 1,
         "number_of_replicas": 0,
         "max_ngram_diff": 11,
@@ -141,6 +142,15 @@ public final class SearchIndexDefinitions {
     return indexBody(REVIEW_MAPPINGS, alias);
   }
 
+  // 스테이징 인덱스는 라이브 Alias 대신 스테이징 Alias만 붙이고 refresh를 멈춰 Bulk 적재를 빠르게 한다
+  public static String bookReindexIndexBody(String stagingAlias) {
+    return reindexIndexBody(BOOK_MAPPINGS, stagingAlias);
+  }
+
+  public static String reviewReindexIndexBody(String stagingAlias) {
+    return reindexIndexBody(REVIEW_MAPPINGS, stagingAlias);
+  }
+
   private static String indexBody(String mappings, String alias) {
     return """
         {
@@ -149,6 +159,21 @@ public final class SearchIndexDefinitions {
           "aliases": {"%s": {}}
         }
         """
-        .formatted(ANALYSIS_SETTINGS, mappings, alias);
+        .formatted(settings(false), mappings, alias);
+  }
+
+  private static String reindexIndexBody(String mappings, String stagingAlias) {
+    return """
+        {
+          "settings": %s,
+          "mappings": %s,
+          "aliases": {"%s": {"is_write_index": true}}
+        }
+        """
+        .formatted(settings(true), mappings, stagingAlias);
+  }
+
+  private static String settings(boolean reindex) {
+    return ANALYSIS_SETTINGS.formatted(reindex ? "\"refresh_interval\": \"-1\"," : "");
   }
 }

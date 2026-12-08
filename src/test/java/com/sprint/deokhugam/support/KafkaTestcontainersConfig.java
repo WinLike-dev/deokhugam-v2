@@ -13,7 +13,7 @@ import org.testcontainers.utility.DockerImageName;
 @ConditionalOnProperty(prefix = "app.events", name = "delivery-mode", havingValue = "outbox-kafka")
 public class KafkaTestcontainersConfig {
 
-  @Bean(destroyMethod = "")
+  @Bean
   @ServiceConnection
   public KafkaContainer kafkaContainer() {
     return new KafkaContainer(DockerImageName.parse("apache/kafka:3.9.0"))

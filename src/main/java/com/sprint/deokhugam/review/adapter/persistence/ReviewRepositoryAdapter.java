@@ -55,6 +55,11 @@ public class ReviewRepositoryAdapter implements ReviewQueryPort, ReviewRepositor
   }
 
   @Override
+  public Optional<Review> findActiveWithBookAndUserById(UUID reviewId) {
+    return reviewJpaRepository.findActiveWithBookAndUserById(reviewId);
+  }
+
+  @Override
   public Review getByIdForUpdateOrThrow(UUID reviewId) {
     return reviewJpaRepository.getByIdForUpdateOrThrow(reviewId);
   }

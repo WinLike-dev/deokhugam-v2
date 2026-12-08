@@ -13,6 +13,9 @@ public interface ReviewRepositoryPort {
 
   Optional<Review> findActiveById(UUID reviewId);
 
+  // ES 동기화용. book·user를 함께 읽어 지연 로딩 예외를 피한다
+  Optional<Review> findActiveWithBookAndUserById(UUID reviewId);
+
   Review getByIdForUpdateOrThrow(UUID reviewId);
 
   Optional<Review> findByIdForUpdate(UUID reviewId);
