@@ -30,4 +30,8 @@ public record ReviewEvent(String eventType, UUID reviewId) {
   public static ReviewEvent hardDeleted(UUID reviewId) {
     return new ReviewEvent(HARD_DELETED, reviewId);
   }
+
+  public boolean deleted() {
+    return SOFT_DELETED.equals(eventType) || HARD_DELETED.equals(eventType);
+  }
 }

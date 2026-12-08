@@ -18,6 +18,15 @@ public interface ReviewJpaRepository extends JpaRepository<Review, UUID> {
 
   Optional<Review> findByIdAndDeletedAtIsNull(UUID reviewId);
 
+  @Query(
+      """
+      select r from Review r
+      join fetch r.book
+      join fetch r.user
+      where r.id = :reviewId and r.deletedAt is null
+      """)
+  Optional<Review> findActiveWithBookAndUserById(@Param("reviewId") UUID reviewId);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select r from Review r where r.id = :reviewId and r.deletedAt is null")
   Optional<Review> findByIdForUpdate(@Param("reviewId") UUID reviewId);
