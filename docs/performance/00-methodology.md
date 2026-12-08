@@ -7,19 +7,19 @@ v2.0 고도화 각 단계(캐시, 동시성 제어, 배치, 비동기 메시징,
 ## 측정 환경 구성
 
 ```sh
-# 1. PostgreSQL + v2 로컬 인프라 기동
+# 1. PostgreSQL + v2 로컬 인프라(Redis · Kafka · Elasticsearch) 기동
 cp -n .env.example .env
-docker compose -f compose.yaml up -d --wait
+docker compose -f compose.yaml -f compose.v2.yaml up -d --build --wait
 
 # 2. 로컬 Prometheus(9090) + Grafana(3000) 기동
 docker compose -f monitoring/compose.local.yaml up -d
 
-# 3. 애플리케이션 기동 (Flyway V1 적용 및 /actuator/prometheus 노출)
+# 3. 애플리케이션 기동 (Flyway V1~V7 적용 및 /actuator/prometheus 노출)
 ./gradlew bootRun
 ```
 
 - Prometheus: `http://localhost:9090/targets` (`deokhugam-local` UP 확인)
-- Grafana: `http://localhost:3000` (`admin` / `admin`, `Deokhugam - Baseline` 대시보드 자동 프로비저닝)
+- Grafana: `http://localhost:3000` (`admin` / `admin`, `Deokhugam - Baseline`과 `Deokhugam v2 - Observability Overview` 대시보드 자동 프로비저닝)
 
 ## 시드 데이터 규모
 
@@ -37,6 +37,27 @@ docker compose -f monitoring/compose.local.yaml up -d
 2. **JVM / Tomcat / HikariCP**: `hikaricp_connections_active`, `hikaricp_connections_pending`, `hikaricp_connections_acquire_seconds`, `hikaricp_connections_timeout_total`, `tomcat_threads_busy_threads`, `jvm_memory_used_bytes{area="heap"}`, `jvm_gc_pause_seconds_*`, `process_cpu_usage`
 3. **커스텀 Micrometer (`deokhugam.*`)**: 단계별로 추가되는 인증, 캐시, 분산 락, 배치, Outbox/Kafka, 검색·Circuit Breaker 지표
 4. **DB / 인프라 내부**: PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)`, 정합성 검증 SQL, Redis `INFO stats`, Kafka Consumer Lag / `.DLT`, Elasticsearch `_analyze`·`took`
+
+## 단계별 리포트
+
+| 단계 | 리포트 | 내용 |
+| :--- | :--- | :--- |
+| 01 | [인증·인가 전환 기록](01-auth-security-audit.md) | v1.0 취약점 재현 → Spring Security + JWT + Redis RTR/RBAC |
+| 02 | [대시보드·도서 읽기 캐시 측정](02-redis-cache-and-stampede.md) | Redis Look-Aside 캐시와 스탬피드 방어 Before/After |
+| 03 | [리뷰 작성·좋아요 동시성 제어 전략 비교](03-concurrency-lock-comparison.md) | 낙관적 재시도·비관적 락·Redisson 3종 비교 |
+| 04 | [Spring Batch Chunk 전환과 재실행](04-spring-batch-chunk-and-restart.md) | 청크·Keyset Paging·중간 실패 재시작 |
+| 05 | [Transactional Outbox + Kafka 기반 이벤트 전달](05-outbox-kafka-eda.md) | 동기 리스너 결합 제거, 멱등 Consumer·DLQ |
+| 06 | [Elasticsearch + Nori 검색 어댑터](06-elasticsearch-nori-search.md) | QueryDSL ILIKE → ES+Nori, 재색인·장애 Fallback |
+
+## k6 시나리오
+
+| 스크립트 | 용도 | 실행 스크립트 |
+| :--- | :--- | :--- |
+| [`00-smoke.js`](../../perf/k6/00-smoke.js) | 시드·API·모니터링 연결 확인 | `k6 run perf/k6/00-smoke.js` |
+| [`01-dashboard-book-read.js`](../../perf/k6/01-dashboard-book-read.js) | 대시보드·도서 상세 읽기 부하 | `LABEL=mid k6 run perf/k6/01-dashboard-book-read.js`, `run-cache-stampede.sh` |
+| [`02-review-write-and-like-contention.js`](../../perf/k6/02-review-write-and-like-contention.js) | 같은 도서 리뷰 작성·핫 리뷰 좋아요 경합 | `run-lock-contention.sh` |
+| [`03-write-event-coupling.js`](../../perf/k6/03-write-event-coupling.js) | 좋아요·댓글 쓰기 이벤트 결합과 Lost Update | `run-event-coupling.sh` |
+| [`04-book-review-search.js`](../../perf/k6/04-book-review-search.js) | 도서·리뷰 검색 부하 | `run-search-benchmark.sh` |
 
 ## 스모크 검증
 

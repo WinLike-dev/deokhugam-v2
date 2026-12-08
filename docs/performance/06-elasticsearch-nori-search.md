@@ -282,7 +282,7 @@ ES `_analyze` 및 단건 `_search` 내부 `took` 확인:
 | `pg_stat_database` `tup_fetched` 증분 | +58,922,361 | +7,063 | -99.99% |
 | `pg_stat_database` `blks_read` 증분 | +14,388,275 | +1,316 | -99.99% |
 | `pg_stat_database` `blks_hit` 증분 | +164,900,011 | +74,629 | -99.95% |
-| `deokhugam_search_query_total` (`es`, `fallback=false`) | - | books 25,302 / reviews 24,965 | ES 전량 처리 |
+| `deokhugam_search_query_total` (`engine="elasticsearch"`, `fallback="false"`) | - | books 25,302 / reviews 24,965 | ES 전량 처리 |
 | `resilience4j_circuitbreaker_state{name="esSearch"}` | - | `closed=1.0`, `open=0.0` | 정상 유지 |
 
 비로그인 ES 검색 경로에서 DB 트랜잭션을 열지 않도록 분리했기 때문에, 처리량이 183.9배 늘어난 100 VU 부하에서도 HikariCP 대기는 0, PostgreSQL 튜플 스캔은 99.97% 감소했다.
@@ -299,7 +299,7 @@ ES `_analyze` 및 단건 `_search` 내부 `took` 확인:
 | 장애 중 `resilience4j_circuitbreaker_state{name="esSearch"}` | `open=1.0`, `closed=0.0` |
 | 실패 호출 / 회로 차단(`not_permitted`) | 36건 / 218건 (OPEN 이후 ES 타임아웃 대기 없이 즉시 Fallback) |
 | QueryDSL Fallback 처리 건수 (`fallback=true`) | books 131건, reviews 123건 (총 254건, 전건 200) |
-| ES 재기동(8초) + 11초 대기 후 5건 프로브 | `closed=1.0`, `open=0.0` 자동 복구 (`es` 카운터 +5 증가) |
+| ES 재기동(8초) + 11초 대기 후 5건 프로브 | `closed=1.0`, `open=0.0` 자동 복구 (`engine="elasticsearch"` 카운터 +5) |
 | 복구 후 2차 `bookReindexJob` | 50,000건 `COMPLETED` (14.23s), `deokhugam_books` Alias 원자적 교체 및 구 인덱스 자동 삭제 확인 |
 
 ### 통합 테스트 검증

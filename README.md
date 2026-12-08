@@ -1,265 +1,214 @@
-# 덕후감 v2.0 (단독 고도화)
+# 덕후감 v2.0 (백엔드 단독 고도화)
 
-> **프로젝트 경계 및 원본 출처 안내**
-> - 본 저장소는 Codeit SB14 4인 팀 프로젝트 **덕후감 v1.0**([원본 팀 레포: `sb14-Odeok/sb14-deokhugam-Odeok`](https://github.com/sb14-Odeok/sb14-deokhugam-Odeok))의 전체 커밋 히스토리를 보존한 상태에서 단독으로 아키텍처·성능·인프라를 고도화하는 **v2.0 저장소**입니다.
-> - 팀 프로젝트 종료 시점과 단독 고도화 시작점의 경계는 Annotated Tag [`v1.0-team`](https://github.com/WinLike-dev/deokhugam-v2/tree/v1.0-team)으로 고정되어 있습니다 (`v1.0-team` 이후 커밋부터 v2.0 단독 작업).
+## 1. 프로젝트 개요
 
-## v1.0 (팀 프로젝트) vs v2.0 (단독 고도화 로드맵)
+이 저장소는 Codeit SB14 4인 팀 프로젝트였던 **덕후감 v1.0**([원본 팀 레포](https://github.com/sb14-Odeok/sb14-deokhugam-Odeok))의 히스토리를 보존한 상태에서, 백엔드 아키텍처와 성능을 단독으로 고도화한 **v2.0 저장소**([`WinLike-dev/deokhugam-v2`](https://github.com/WinLike-dev/deokhugam-v2))입니다. 팀 프로젝트 종료 지점은 Annotated Tag [`v1.0-team`](https://github.com/WinLike-dev/deokhugam-v2/tree/v1.0-team)으로 고정되어 있습니다.
 
-| 구분 | 내용 |
+v2.0에서는 v1.0이 함께 제공하던 번들 SPA를 제거하고 **무상태 REST API 서버**로 전환했습니다. 인증·캐시·동시성·배치·이벤트 전달·검색의 핵심 기술은 모두 다음 순서로 검증했습니다.
+
+1. 로컬 대량 시드(`large`: 사용자 50,000(탈퇴 1,000 포함), 도서 50,000, 리뷰 200,000, 좋아요 400,000, 댓글 200,000) 적재
+2. k6 부하와 JVM·HikariCP·PostgreSQL·Redis·Kafka·Elasticsearch 프로파일링으로 Before 실측
+3. 기능 구현
+4. 동일 조건에서 After 재측정 및 정합성 SQL 검증
+
+측정 환경과 재현 절차는 [성능 측정 기준](docs/performance/00-methodology.md)에 정리되어 있습니다. 단계별 판단 근거와 남은 한계는 각 성능 리포트에 함께 기록했습니다.
+
+## 2. v2.0 아키텍처 및 기술 스택
+
+| 영역 | 구성 |
 | :--- | :--- |
-| **v1.0 · 4인 팀 프로젝트** (`~ v1.0-team`) | **원본:** [`sb14-Odeok/sb14-deokhugam-Odeok`](https://github.com/sb14-Odeok/sb14-deokhugam-Odeok) (2026.10.20 ~ 2026.11.09)<br>**본인 담당 영역 (`@WinLike-dev`):**<br>- **Book 도메인 전반:** 도서 CRUD·논리/물리 삭제, QueryDSL 커서 기반 검색·정렬, 카카오 책 검색 ISBN 조회, OCR ISBN 이미지 인식, S3 썸네일 업로드 및 트랜잭션 분리·이벤트 기반 보상 삭제, `@Version` 낙관적 락·ISBN 중복 동시성 제어, 엔티티 조회/FK 인덱스 10종 등록<br>- **배포·운영 인프라 협업:** AWS ECS/ECR CD 파이프라인(`cd.yml`), Prometheus·Grafana 모니터링 및 ELK 로그 스택 구성 참여 |
-| **v2.0 · 단독 고도화** (`v1.0-team ~`) | **목표:** 대규모 트래픽·인증·캐시·배치·EDA·검색 중심의 백엔드 아키텍처 고도화 (PR #1 ~ #5 단계별 진행)<br>- **PR #1 (인증·보안):** Spring Security + JWT(Access/Refresh) 인증 체계 전환 및 Redis 기반 토큰 관리<br>- **PR #2 (캐시·트래픽):** Redis 캐싱·분산 락·인기 조회/좋아요 동시성 최적화 및 k6 부하 테스트 정량 검증<br>- **PR #3 (대용량 배치):** Spring Batch 기반 인기 도서·리뷰·파워 유저 집계 성능 튜닝 및 멱등성·장애 복구 강화<br>- **PR #4 (EDA 전환):** Kafka(KRaft) + Outbox 패턴 도입으로 알림·통계·외부 연동 비동기 이벤트 분리<br>- **PR #5 (전문 검색):** Elasticsearch + Nori 한국어 형태소 분석기 기반 도서·리뷰 전문 검색 및 색인 동기화 |
-
-## v2.0 로컬 인프라 실행 및 포트 구성
-
-v2.0 인프라는 기존 `compose.yaml`(PostgreSQL) 및 `monitoring/`·`logging/` 스택과 포트 충돌 없이 독립 또는 통합 실행할 수 있도록 `compose.v2.yaml`로 분리되어 있습니다.
-
-```sh
-# 1) v2.0 인프라만 단독 실행 (Redis · Kafka KRaft · Kafka UI · Elasticsearch+Nori)
-docker compose -f compose.v2.yaml up -d --build
-
-# 2) 기존 PostgreSQL과 함께 전체 로컬 인프라 통합 실행
-cp -n .env.example .env
-docker compose -f compose.yaml -f compose.v2.yaml up -d --build
-
-# 3) Compose 설정 검증 및 종료
-docker compose -f compose.v2.yaml config
-docker compose -f compose.yaml -f compose.v2.yaml down
-```
-
-| 구분 | 서비스 | 이미지 / 빌드 | 호스트 바인딩 포트 | 컨테이너 포트 | 비고 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| App | Spring Boot | `./gradlew bootRun` | `127.0.0.1:8080` | `8080` | 메인 API 서버 |
-| v1.0 DB | `postgres` | `postgres:15-alpine` | `127.0.0.1:5432` | `5432` | `compose.yaml` (`POSTGRES_PORT`) |
-| v2.0 Cache | `redis` | `redis:7-alpine` | `127.0.0.1:6379` | `6379` | `compose.v2.yaml` (`REDIS_PORT`, AOF) |
-| v2.0 EDA | `kafka` | `apache/kafka:3.9.0` | `127.0.0.1:9092` | `9092` / `29092` / `9093` | KRaft 단일 브로커 (호스트 `localhost:9092`, 내부 `kafka:29092`) |
-| v2.0 EDA UI | `kafka-ui` | `provectuslabs/kafka-ui:latest` | `127.0.0.1:8085` | `8080` | App(`8080`)과 분리 (`KAFKA_UI_PORT`) |
-| v2.0 Search | `elasticsearch-search` | `docker/elasticsearch/Dockerfile` (`8.17.4` + `analysis-nori`) | `127.0.0.1:9201` | `9200` | 서비스 검색 전용, 힙 `512m`, 로깅 ES(`9200`)와 분리 (`ES_SEARCH_PORT`) |
-| Monitoring | `grafana` / `prometheus` | `monitoring/compose.yaml` | `127.0.0.1:3000` / 내부 `9090` | `3000` / `9090` | 기존 모니터링 스택 |
-| Logging | `elasticsearch` / `kibana` | `logging/compose.yaml` | `10.20.11.87:9200` / `127.0.0.1:5601` | `9200` / `5601` | 기존 로그 수집 전용 ELK 스택 |
-
----
-
-# 덕후감 (v1.0 팀 프로젝트 원문)
-
-![덕후감 서비스 소개 배너](docs/assets/banner.png)
-
-## 소개
-
-책을 덮고 나면 누군가와 이야기하고 싶어집니다.\
-나만 좋았던 장면인지, 다른 사람은 어떻게 읽었는지 궁금해집니다.\
-하지만 주변에서 같은 책을 읽은 사람을 찾기는 쉽지 않습니다.
-
-덕후감은 책에 진심인 오덕들의 소통 공간입니다.\
-읽은 책에 평점과 감상을 남기고, 댓글과 좋아요로 이야기를 이어갑니다.\
-다른 독자의 리뷰와 인기 도서를 살펴보며 다음에 읽을 책도 발견할 수 있습니다.
-
-| 항목      | 내용                                                                                                                                                                                          |
-| :-------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 개발 기간 | 2026.10 ~ 2026.11                                                                                                                                                                             |
-| 관련 링크 | [서비스](https://ohdeok.p-e.kr/) · [시연 영상](https://ohdeok.p-e.kr/) · [API 문서](http://sprint-project-1196140422.ap-northeast-2.elb.amazonaws.com/sb/deokhugam/api/swagger-ui/index.html) |
-
-## 팀원
-
-| [김수영](https://github.com/Ssu126) | [김승호](https://github.com/WinLike-dev) | [박태양](https://github.com/parksunovo) | [조준희](https://github.com/Joonehee-JO) |
-| :---: | :---: | :---: | :---: |
-| <a href="https://github.com/Ssu126"><img src="https://avatars.githubusercontent.com/u/298236909?v=4&amp;s=140" width="140" height="140" alt="김수영 GitHub 프로필"></a> | <a href="https://github.com/WinLike-dev"><img src="https://avatars.githubusercontent.com/u/196824192?v=4&amp;s=140" width="140" height="140" alt="김승호 GitHub 프로필"></a> | <a href="https://github.com/parksunovo"><img src="https://avatars.githubusercontent.com/u/99744206?v=4&amp;s=140" width="140" height="140" alt="박태양 GitHub 프로필"></a> | <a href="https://github.com/Joonehee-JO"><img src="https://avatars.githubusercontent.com/u/63311325?v=4&amp;s=140" width="140" height="140" alt="조준희 GitHub 프로필"></a> |
- - 오덕들 힘내자 · 2026.10.20 ~ 2026.11.09 · 주 단위 스프린트 5회
-## 주요 기능
-
-### 도서
-
-- 도서 검색·상세 조회 및 등록·수정·삭제
-- 카카오 책 검색 API를 통한 ISBN 정보 조회, OCR 기반 ISBN 이미지 인식
-- S3를 이용한 도서 썸네일 저장
-
-<details>
-<summary>화면 보기</summary>
-
-**도서 목록**
-
-<img src="docs/assets/features/book-list.png" width="900" alt="도서 목록과 검색 화면">
-
-**도서 등록**
-
-<img src="docs/assets/features/book-create.png" width="900" alt="ISBN으로 정보를 불러온 도서 등록 화면">
-
-</details>
-
-### 리뷰
-
-- 도서별 평점·리뷰 작성 및 수정·삭제
-- 검색·정렬과 커서 기반 리뷰 목록 조회
-- 리뷰 좋아요
-
-<details>
-<summary>화면 보기</summary>
-
-**리뷰 목록**
-
-![리뷰 목록](docs/assets/features/review-list.png)
-
-**리뷰 상세·작성**
-
-![리뷰 상세·작성](docs/assets/features/review-detail.png)
-
-</details>
-
-### 댓글
-
-- 리뷰에 댓글 작성 및 수정·삭제
-- 커서 기반 댓글 목록 조회
-
-<details>
-<summary>화면 보기</summary>
-
-![댓글 목록과 작성 화면](docs/assets/features/comment-list.png)
-
-</details>
-
-### 사용자
-
-- 회원가입·로그인 및 프로필 조회·수정
-- 회원 탈퇴 및 탈퇴 사용자 데이터 정리
-
-<details>
-<summary>화면 보기</summary>
-
-**회원가입**
-
-![회원가입 화면](docs/assets/features/user-signup.png)
-
-**로그인**
-
-![로그인 화면](docs/assets/features/user-login.png)
-
-</details>
-
-### 알림
-
-- 리뷰의 댓글·좋아요 및 인기 리뷰 순위 진입 알림
-- 알림 목록 조회와 개별·전체 읽음 처리
-
-<details>
-<summary>화면 보기</summary>
-
-![댓글·좋아요 알림과 모두 읽음 기능](docs/assets/features/notification-list.png)
-
-</details>
-
-### 대시보드
-
-- 일간·주간·월간·역대 인기 도서·리뷰 및 파워 유저 조회
-- 배치를 통한 인기 도서 집계와 기간별 상위 20위 저장
-
-<details>
-<summary>화면 보기</summary>
-
-**인기 도서**
-
-![기간별 인기 도서 순위](docs/assets/features/dashboard-books.png)
-
-**인기 리뷰**
-
-![기간별 인기 리뷰 목록](docs/assets/features/dashboard-reviews.png)
-
-**사용자 활동 순위**
-
-![사용자 활동 점수와 순위](docs/assets/features/dashboard-users.png)
-
-</details>
-
-## ERD
-
-![주요 테이블 관계](docs/assets/erd-overview.png)
-
-<details>
-<summary>세부 ERD 보기</summary>
-
-<!-- draw.io에서 내보낸 ERD 이미지를 docs/assets/erd-detail.png로 저장하고 아래에 연결합니다. -->
-세부 ERD 이미지를 추가할 자리입니다.
-
-</details>
-
-## 시스템 아키텍처
-
-![시스템 아키텍처](docs/assets/architecture.png)
-
-- **서비스·배포:** ASG로 태스크 실행 용량을 공급하고, ALB와 연동해 롤링 배포합니다.
-- **지표:** Prometheus가 Spring Boot Actuator의 지표를 수집하고 Grafana로 확인합니다.
-- **로그:** Fluent Bit가 공유 볼륨의 로그를 Elasticsearch와 S3로 전달하고, Kibana에서 조회합니다.
-- **관리 접속:** NAT/Bastion 인스턴스를* 경유해 프라이빗 EC2에 접속합니다.
-
-## 주요 문제 해결
-
-
-## 프로젝트 구조
-
-도메인별로 패키지를 나누고, 도메인 규칙·애플리케이션 흐름·외부 연동을 구분했습니다.
+| Runtime | Java 21, Spring Boot 4.1.1, Gradle |
+| Persistence | PostgreSQL 15, Spring Data JPA, QueryDSL 7.7, Flyway `V1`~`V7`, `ddl-auto: validate` |
+| Auth | Spring Security 7, Nimbus HS256 JWT(Access 15분·Refresh 7일), Redis RTR·Access Blacklist, OAuth2 Google/Kakao |
+| Cache | Redis Look-Aside, 캐시별 TTL·jitter, 분산 락 기반 Stampede 방어 |
+| Concurrency | Redisson, `LockTemplate` 기반 `optimistic-retry` / `pessimistic` / `redisson` 전략 |
+| Batch | Spring Batch 6 Chunk, Keyset Paging, Alias Swap 재색인, `JobRepository` 메타데이터 기반 재시작 |
+| Event | Transactional Outbox(`FOR UPDATE SKIP LOCKED`), Kafka KRaft 3.9, 멱등 Consumer(`processed_events`), `.DLT` |
+| Search | Elasticsearch 8.17.4 + Nori, Resilience4j `esSearch` Circuit Breaker, QueryDSL Fallback |
+| Observability | Micrometer, Prometheus, Grafana, `/actuator/prometheus` |
+| Test / Load | JUnit 5, Testcontainers(PostgreSQL·Redis·Kafka·Elasticsearch), k6 |
+
+요청 처리 흐름은 도메인별 `domain → application → adapter` 계층으로 나뉩니다. 쓰기 트랜잭션에서 발생한 이벤트는 Outbox에 함께 적재되고, 릴레이가 Kafka로 발행합니다. 검색은 `SearchExecutor`가 `app.search.engine` 설정에 따라 Elasticsearch와 QueryDSL을 라우팅하며, Elasticsearch 장애 시 Circuit Breaker와 Fallback으로 QueryDSL 경로를 사용합니다.
+
+## 3. 정량 성능·안정성 개선 요약
+
+아래 수치는 `docs/performance/01`~`06`에 기록된 실측값을 그대로 인용했습니다. 측정 조건과 표본 한계는 각 리포트를 참고하세요.
+
+| 단계 | 핵심 Before → After | 리포트 |
+| :--- | :--- | :--- |
+| 인증·인가 | v1.0 무인증·헤더 위조로 가능하던 재현 시나리오 6건 → `401`/`403` 차단, 로그아웃·탈퇴·Refresh 재사용 즉시 무효화 | [01](docs/performance/01-auth-security-audit.md) |
+| 캐시 정상 부하 | No Cache → 스탬피드 방어(기본값) RPS 395.27 → 11,538.60, p95 668.70ms → 41.73ms | [02](docs/performance/02-redis-cache-and-stampede.md) |
+| 캐시 동시 만료 | DB load 1,304 → 160(-87.7%), Hikari pending 135 → 0, 최악 1초 구간 p99 1,577.35ms → 390.79ms | [02](docs/performance/02-redis-cache-and-stampede.md) |
+| 동시 리뷰 작성 | 같은 도서 50건 중 2xx 6건 → 50건(pessimistic p95 348.67ms) | [03](docs/performance/03-concurrency-lock-comparison.md) |
+| 핫 리뷰 좋아요 | 2xx 0%, 5xx 90건 → Redisson 2xx 100%, 301.60 RPS, p99 651.29ms | [03](docs/performance/03-concurrency-lock-comparison.md) |
+| 파워 유저 조회 | 목록 쿼리 22.021ms → 0.049ms(Index Scan), shared hit 9,806 → 24 | [03](docs/performance/03-concurrency-lock-comparison.md) |
+| 인기 도서 배치 | 4개 기간 합계 1,093.5ms → 666.9ms, 기간별 힙 증가 13~330MB → 1~2MB(`-Xmx1g`) | [04](docs/performance/04-spring-batch-chunk-and-restart.md) |
+| 파워 유저 마감 배치 | 52,645.8ms → 3,571.7ms(14.7배), 트랜잭션 49,005 → 119건 | [04](docs/performance/04-spring-batch-chunk-and-restart.md) |
+| 탈퇴 회원 정리 배치 | 1회 실행 삭제 20건(잔여 980) → 1,000건(잔여 0) | [04](docs/performance/04-spring-batch-chunk-and-restart.md) |
+| 쓰기 이벤트 결합 | RPS 4.33 → 1,179.34, p99 5,158.44ms → 414.78ms, 2xx 0/130 → 23,683/23,683 | [05](docs/performance/05-outbox-kafka-eda.md) |
+| Lost Update | 댓글 유실률 75.00% → 0.00%, 커밋 댓글 20건 → 100건 | [05](docs/performance/05-outbox-kafka-eda.md) |
+| 브로커 중단 복구 | Kafka 중지 중 쓰기 10/10 성공, `PENDING` 40건 적재 후 재기동 4초 만에 `PUBLISHED` 40건 | [05](docs/performance/05-outbox-kafka-eda.md) |
+| 검색 부하 | RPS 9.88 → 1,817.36(183.9배), p99 22,907.74ms → 131.52ms, zero-hit 49% → 0% | [06](docs/performance/06-elasticsearch-nori-search.md) |
+| 검색 DB 부하 | Hikari pending 190 → 0, `tup_returned` +154,045,597 → +51,957(-99.97%) | [06](docs/performance/06-elasticsearch-nori-search.md) |
+| 재색인 | 도서 50,000건 9.64s, 리뷰 200,000건 24.74s, Alias 원자적 스왑 | [06](docs/performance/06-elasticsearch-nori-search.md) |
+| 검색 장애 Fallback | 30 VU 중단 구간 5xx 0건, QueryDSL Fallback 254건, ES 재기동 후 자동 복구 | [06](docs/performance/06-elasticsearch-nori-search.md) |
+
+인기 리뷰 배치 4개 기간 합계(1,247.0ms → 1,251.3ms), 탈퇴 회원 정리(314.2ms → 2,066.9ms), 만료 알림 정리(29.8ms → 198.2ms)는 처리 범위·복구 가능성을 얻는 대신 실행 시간이 같거나 늘어난 항목입니다. 각 리포트의 "남은 문제"에 비용과 한계를 함께 적었습니다.
+
+## 4. 단계별 고도화 구성 및 롤백 스위치
+
+### PR #1 ~ #14
+
+| PR | 범위 |
+| :--- | :--- |
+| #1 | Flyway 마이그레이션과 Testcontainers 기반 통합 테스트 기반 구성 |
+| #2 | 로컬 Prometheus·Grafana·k6 베이스라인 측정 환경 |
+| #3 | Spring Security 7 + Nimbus HS256 JWT 인증 전환, v1.0 헤더 인증 제거 |
+| #4 | Redis RTR·Refresh 재사용 탐지·Access Blacklist, `USER`/`ADMIN` RBAC |
+| #5 | Google·Kakao OAuth2 소셜 로그인과 일회성 코드 교환 |
+| #6 | Redis Look-Aside 캐시와 동시 만료 Stampede 방어 |
+| #7 | 낙관적 재시도·비관적 락·Redisson 비교 및 `LockTemplate` 전략화 |
+| #8 | 인기 도서·인기 리뷰 Spring Batch 6 Chunk 전환과 메타데이터 재실행 |
+| #9 | 파워 유저 마감·탈퇴 회원 정리·만료 알림 정리 Keyset Paging 배치 |
+| #10 | Transactional Outbox 테이블·릴레이·Kafka Producer |
+| #11 | 멱등 Consumer, Retry/`.DLT`, 5종 이벤트 전환, Outbox 파이프라이닝 |
+| #12 | Elasticsearch + Nori 검색 어댑터와 Circuit Breaker Fallback |
+| #13 | Kafka 증분 동기화, 무중단 Alias Swap 재색인, 기본 검색 엔진 전환 |
+| #14 | Grafana v2 통합 대시보드, 성능 리포트 정합성 점검, README 정리 |
+
+### Flyway 마이그레이션
+
+| 버전 | 내용 |
+| :--- | :--- |
+| `V1__init_v1_schema.sql` | v1.0 기본 스키마 |
+| `V2__add_user_role.sql` | `users.role`(`USER`/`ADMIN`) 추가 |
+| `V3__oauth2_social_accounts.sql` | OAuth2 소셜 계정 연동 테이블 |
+| `V4__add_review_active_unique_and_user_score_indexes.sql` | 활성 리뷰 부분 유니크 인덱스, 리뷰 버전, 파워 유저 정렬 인덱스 |
+| `V5__init_spring_batch_metadata.sql` | Spring Batch 6.0.5 `JobRepository` 메타데이터 |
+| `V6__create_outbox_events.sql` | `outbox_events` 테이블과 부분 인덱스 |
+| `V7__create_processed_events.sql` | `processed_events`, `dead_letter_events`, 인기 도서 FK 교체 |
+
+### 런타임 Feature Switch
+
+| 환경변수 | 기본값 | 전환 효과 |
+| :--- | :--- | :--- |
+| `OAUTH2_ENABLED` | `false` | `false`면 공급자 키 없이 기동하고 소셜 로그인을 비활성화 |
+| `CACHE_ENABLED` | `true` | `false`면 캐시를 우회해 v1.0 No Cache 경로로 동작 |
+| `CACHE_STAMPEDE_PROTECTION` | `true` | `false`면 단순 TTL 캐시로 동작 |
+| `LOCK_BOOK_RATING_STRATEGY` | `pessimistic` | `optimistic-retry` / `pessimistic` / `redisson` 선택 |
+| `LOCK_REVIEW_LIKE_STRATEGY` | `redisson` | `optimistic-retry` / `pessimistic` / `redisson` 선택 |
+| `BATCH_V2_ENABLED` | `true` | `false`면 순위 스케줄러를 v1.0 경로로 실행 |
+| `EVENTS_DELIVERY_MODE` | `outbox-kafka` | `in-process`면 기존 동기 `@TransactionalEventListener` 경로로 롤백 |
+| `SEARCH_ENGINE` | `elasticsearch` | `querydsl`이면 Elasticsearch를 거치지 않고 즉시 기존 검색으로 전환 |
+| `SEARCH_FALLBACK_ENABLED` | `true` | `false`면 Elasticsearch 실패 시 QueryDSL 대체 없이 예외를 전파 |
+
+## 5. 패키지 구조
 
 ```text
 src/main/java/com/sprint/deokhugam/
-├── book/                # 도서
-├── review/              # 리뷰·좋아요
-├── comment/             # 댓글
-├── user/                # 사용자
-├── notification/        # 알림
-├── dashboard/           # 인기 도서·리뷰
-└── common/              # 공통 예외·설정·페이지네이션
-
-각 도메인의 기본 구성
-├── domain/              # 엔터티·값 객체·도메인 규칙
-├── application/         # 서비스·유스케이스·제공/요구 포트
-└── adapter/             # API·영속성·외부 연동
+├── auth/                # JWT, Redis RTR/Blacklist, OAuth2
+│   ├── domain/
+│   ├── application/
+│   └── adapter/
+├── book/                # 도서, ISBN, S3 썸네일, 검색 포트
+├── comment/             # 리뷰 댓글
+├── dashboard/           # 인기 도서·인기 리뷰
+│   ├── book/
+│   └── review/
+├── notification/        # 댓글·좋아요·순위 알림
+├── review/              # 리뷰, 좋아요, 검색
+├── user/                # 회원, 파워 유저, 탈퇴 정리
+└── common/
+    ├── batch/           # Spring Batch 잡·리스너·메트릭
+    ├── cache/           # Redis Look-Aside, Stampede 방어
+    ├── config/          # JPA, QueryDSL, Redisson, 스케줄링, Swagger 설정
+    ├── entity/          # 공통 엔티티
+    ├── exception/       # 공통 예외·에러 코드
+    ├── lock/            # LockTemplate, 전략별 락
+    ├── outbox/          # Outbox 릴레이·멱등 Consumer·DLQ
+    ├── pagination/      # 커서 페이지네이션
+    ├── ranking/         # 기간·순위 공통 모델
+    ├── search/          # Elasticsearch 인덱스·커서·Circuit Breaker
+    └── web/             # MDC 로깅 필터
 ```
 
-## 기술 스택
+각 도메인은 `domain`(엔티티·도메인 규칙), `application`(유스케이스·포트), `adapter`(API·영속성·외부 연동)로 나뉩니다.
 
-**Backend**
+## 6. 로컬 실행 및 성능 측정 재현
 
-![Java 21](https://img.shields.io/badge/Java_21-ED8B00?style=flat-square)
-![Spring Boot](https://img.shields.io/badge/Spring_Boot_4.1-6DB33F?style=flat-square&logo=springboot&logoColor=white)
-![Spring Data JPA](https://img.shields.io/badge/Spring_Data_JPA-6DB33F?style=flat-square)
-![QueryDSL](https://img.shields.io/badge/QueryDSL-0769AD?style=flat-square)
-![Spring Batch](https://img.shields.io/badge/Spring_Batch-6DB33F?style=flat-square)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL_15-4169E1?style=flat-square&logo=postgresql&logoColor=white)
-
-**Infra**
-
-![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
-![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)
-![RDS](https://img.shields.io/badge/AWS_RDS-527FFF?style=flat-square)
-![S3](https://img.shields.io/badge/AWS_S3-569A31?style=flat-square)
-![Secrets Manager](https://img.shields.io/badge/AWS_Secrets_Manager-DD344C?style=flat-square)
-
-**Monitoring · Logging**
-
-![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?style=flat-square&logo=prometheus&logoColor=white)
-![Grafana](https://img.shields.io/badge/Grafana-F46800?style=flat-square&logo=grafana&logoColor=white)
-![Fluent Bit](https://img.shields.io/badge/Fluent_Bit-49BDA5?style=flat-square&logo=fluentbit&logoColor=white)
-![Elasticsearch](https://img.shields.io/badge/Elasticsearch-005571?style=flat-square&logo=elasticsearch&logoColor=white)
-![Kibana](https://img.shields.io/badge/Kibana-005571?style=flat-square&logo=kibana&logoColor=white)
-
-**Test · Development**
-
-![JUnit](https://img.shields.io/badge/JUnit-25A162?style=flat-square&logo=junit5&logoColor=white)
-![Mockito](https://img.shields.io/badge/Mockito-78A641?style=flat-square)
-![k6](https://img.shields.io/badge/k6-7D64FF?style=flat-square&logo=k6&logoColor=white)
-![Gradle](https://img.shields.io/badge/Gradle-02303A?style=flat-square&logo=gradle&logoColor=white)
-
-## 시작하기
+### 6.1 인프라 기동
 
 ```sh
-git clone https://github.com/sb14-4team/sb14-deokhugam-4team.git
-cd sb14-deokhugam-4team
-cp -n .env.example .env            # .env의 API 키·S3 설정 입력, 기존 파일은 유지
-aws login                          # 로컬 S3 접근을 위한 AWS 인증
-docker compose up -d --wait        # PostgreSQL 15
-./gradlew bootRun                  # Java 21 · localhost:8080
+cp -n .env.example .env
+docker compose -f compose.yaml -f compose.v2.yaml up -d --build --wait
+docker compose -f monitoring/compose.local.yaml up -d
 ```
 
+- PostgreSQL 15: `127.0.0.1:5432`
+- Redis 7: `127.0.0.1:6379`
+- Kafka KRaft 3.9: `127.0.0.1:9092`
+- Kafka UI: `http://localhost:8085`
+- Elasticsearch 8.17.4 + Nori(검색 전용): `127.0.0.1:9201`
+- Prometheus: `http://localhost:9090`
+- Grafana: `http://localhost:3000` (`admin` / `admin`)
+
+### 6.2 시드 적재
+
 ```sh
-./gradlew build                   # 컴파일·테스트·패키징
-./gradlew spotlessApply           # 포맷 자동 수정
+./perf/seed/run-seed.sh large
 ```
+
+`large` 프로파일은 사용자 50,000(탈퇴 1,000 포함), 도서 50,000, 리뷰 200,000, 좋아요 400,000, 댓글 200,000을 적재합니다. 완료 시 k6가 재사용할 핫 도서·리뷰·사용자 ID와 검색 키워드가 `perf/seed/targets.json`에 생성됩니다.
+
+### 6.3 애플리케이션 기동
+
+```sh
+./gradlew bootRun
+```
+
+`dev` 프로필이 `.env`를 읽고 Flyway `V1`~`V7`을 적용하며, `.env`의 `ADMIN_EMAIL`/`ADMIN_PASSWORD`로 로컬 관리자 계정을 한 번 생성합니다. 초기 Elasticsearch 색인은 이 계정의 Access Token으로 아래 잡을 한 번 실행합니다.
+
+```sh
+ADMIN_TOKEN=$(curl -s -X POST -H "Content-Type: application/json" \
+  -d '{"email":"admin@deokhugam.local","password":"Admin1234!"}' \
+  "http://localhost:8080/api/auth/login" | jq -r .accessToken)
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+  "http://localhost:8080/api/admin/batches/bookReindexJob/run"
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+  "http://localhost:8080/api/admin/batches/reviewReindexJob/run"
+```
+
+이후 도서·리뷰 변경은 Outbox → Kafka → Elasticsearch 증분 동기화로 반영됩니다.
+
+### 6.4 k6 재현
+
+| 목적 | 명령 |
+| :--- | :--- |
+| 스모크 | `k6 run perf/k6/00-smoke.js` |
+| 대시보드·도서 읽기 | `LABEL=mid k6 run perf/k6/01-dashboard-book-read.js` |
+| 캐시 동시 만료 | `./perf/scripts/run-cache-stampede.sh` |
+| 리뷰 작성·좋아요 경합 | `./perf/scripts/prepare-lock-contention.sh` 후 `./perf/scripts/run-lock-contention.sh <label>` |
+| 쓰기 이벤트 결합 | `./perf/scripts/prepare-event-coupling.sh` 후 `./perf/scripts/run-event-coupling.sh <label>` |
+| 도서·리뷰 검색 | `./perf/scripts/run-search-benchmark.sh <label>` |
+
+k6 원본 시나리오는 `perf/k6/01-dashboard-book-read.js`, `02-review-write-and-like-contention.js`, `03-write-event-coupling.js`, `04-book-review-search.js`에 있습니다. 측정 산출물은 `perf/results/`에 남습니다.
+
+Grafana에서는 `Deokhugam - Baseline`(HTTP/HikariCP/JVM)과 `Deokhugam v2 - Observability Overview`(`uid: deokhugam-v2`) 대시보드를 사용할 수 있습니다. v2 대시보드는 HTTP·HikariCP·JVM, 인증·Redis 캐시, 락·Spring Batch, Outbox·Kafka·DLQ, Elasticsearch·Nori·Circuit Breaker를 한 화면에 배치합니다.
+
+### 6.5 빌드·포맷·테스트
+
+```sh
+./gradlew spotlessApply assemble spotlessCheck test
+```
+
+테스트는 Testcontainers로 PostgreSQL·Redis·Kafka·Elasticsearch(8.17.4 + Nori)를 자동 기동합니다. Docker가 실행 중이어야 합니다.
+
+## 참고 문서
+
+- [성능 측정 기준 및 실행 방법](docs/performance/00-methodology.md)
+- [인증·인가 전환 기록](docs/performance/01-auth-security-audit.md)
+- [대시보드·도서 읽기 캐시 측정](docs/performance/02-redis-cache-and-stampede.md)
+- [리뷰 작성·좋아요 동시성 제어 전략 비교](docs/performance/03-concurrency-lock-comparison.md)
+- [Spring Batch Chunk 전환과 재실행](docs/performance/04-spring-batch-chunk-and-restart.md)
+- [Transactional Outbox + Kafka 기반 이벤트 전달](docs/performance/05-outbox-kafka-eda.md)
+- [Elasticsearch + Nori 검색 어댑터](docs/performance/06-elasticsearch-nori-search.md)
