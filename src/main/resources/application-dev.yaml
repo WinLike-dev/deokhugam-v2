@@ -1,3 +1,7 @@
+server:
+  # 개발 프로파일 기본 바인딩은 루프백으로 제한한다
+  address: 127.0.0.1
+
 spring:
   config:
     import: optional:file:.env[.properties]

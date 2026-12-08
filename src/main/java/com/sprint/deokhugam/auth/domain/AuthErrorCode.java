@@ -25,7 +25,11 @@ public enum AuthErrorCode implements ErrorCode {
   OAUTH2_EMAIL_NOT_VERIFIED(
       HttpStatus.FORBIDDEN, "AUTH_OAUTH2_EMAIL_NOT_VERIFIED", "소셜 계정의 이메일 인증이 필요합니다."),
   OAUTH2_WITHDRAWN_ACCOUNT(
-      HttpStatus.FORBIDDEN, "AUTH_OAUTH2_WITHDRAWN_ACCOUNT", "탈퇴한 계정은 소셜 로그인할 수 없습니다.");
+      HttpStatus.FORBIDDEN, "AUTH_OAUTH2_WITHDRAWN_ACCOUNT", "탈퇴한 계정은 소셜 로그인할 수 없습니다."),
+  OAUTH2_LOCAL_ACCOUNT_CONFLICT(
+      HttpStatus.CONFLICT,
+      "AUTH_OAUTH2_LOCAL_ACCOUNT_CONFLICT",
+      "이미 비밀번호로 가입된 이메일입니다. 기존 계정으로 로그인하세요.");
 
   private final HttpStatus status;
   private final String code;

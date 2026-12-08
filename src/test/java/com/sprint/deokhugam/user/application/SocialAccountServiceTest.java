@@ -88,20 +88,31 @@ class SocialAccountServiceTest {
   }
 
   @Test
-  void linksBothProvidersToExistingActiveAccount() {
-    User local = localUser();
-    when(users.findByEmail(EMAIL)).thenReturn(Optional.of(local));
+  void linksBothProvidersToExistingPasswordlessAccount() {
+    User social = socialUser();
+    when(users.findByEmail(EMAIL)).thenReturn(Optional.of(social));
 
-    assertThat(service.login(google(true, "다른 이름"))).isEqualTo(local.getId());
+    assertThat(service.login(google(true, "다른 이름"))).isEqualTo(social.getId());
     assertThat(
             service.login(new Profile(SocialProvider.KAKAO, KAKAO_ID, EMAIL.value(), true, null)))
-        .isEqualTo(local.getId());
+        .isEqualTo(social.getId());
 
     assertThat(captureAccounts())
         .extracting(UserSocialAccount::getProvider)
         .containsExactly(SocialProvider.GOOGLE, SocialProvider.KAKAO);
     verify(users, never()).save(any());
-    assertThat(local.getNickname()).isEqualTo("기존 사용자");
+    assertThat(social.getNickname()).isEqualTo("소셜 사용자");
+    assertThat(social.getPassword()).isNull();
+  }
+
+  @Test
+  void blocksLinkingToEmailOwnedByPasswordAccount() {
+    User local = localUser();
+    when(users.findByEmail(EMAIL)).thenReturn(Optional.of(local));
+
+    assertError(google(true, "다른 이름"), AuthErrorCode.OAUTH2_LOCAL_ACCOUNT_CONFLICT);
+    verify(accounts, never()).save(any());
+    verify(users, never()).save(any());
     assertThat(local.getPassword()).isNotNull();
   }
 
@@ -171,6 +182,10 @@ class SocialAccountServiceTest {
 
   private User localUser() {
     return assignId(User.create("기존 사용자", EMAIL, Password.to("encoded")), UUID.randomUUID());
+  }
+
+  private User socialUser() {
+    return assignId(User.createSocial("소셜 사용자", EMAIL), UUID.randomUUID());
   }
 
   private User assignId(User user, UUID id) {
