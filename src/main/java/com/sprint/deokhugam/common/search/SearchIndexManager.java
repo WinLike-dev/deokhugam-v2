@@ -1,7 +1,11 @@
 package com.sprint.deokhugam.common.search;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.elasticsearch._types.Conflicts;
 import co.elastic.clients.elasticsearch._types.ElasticsearchException;
+import co.elastic.clients.elasticsearch._types.Refresh;
+import co.elastic.clients.elasticsearch._types.query_dsl.Query;
+import co.elastic.clients.elasticsearch.core.DeleteByQueryResponse;
 import co.elastic.clients.elasticsearch.indices.CreateIndexRequest;
 import co.elastic.clients.elasticsearch.indices.DeleteIndexRequest;
 import co.elastic.clients.elasticsearch.indices.GetAliasResponse;
@@ -11,6 +15,7 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +26,9 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class SearchIndexManager {
+
+  private static final Query TOMBSTONE =
+      Query.of(query -> query.term(term -> term.field("deleted").value(true)));
 
   private final ElasticsearchClient client;
   private final SearchProperties properties;
@@ -86,7 +94,41 @@ public class SearchIndexManager {
     client.indices().updateAliases(builder -> builder.actions(actions));
   }
 
-  // 재색인이 끝난 스테이징 인덱스를 라이브로 바꾼다. 설정 복원 → refresh → 원자적 스왑(스테이징 Alias 해제 포함) → 구 인덱스 정리
+  // 이전 프로세스가 남긴 고아 스테이징 인덱스를 지운다. 라이브 Alias가 가리키는 인덱스는 건드리지 않는다
+  public void cleanupAbandonedStaging(String alias) throws IOException {
+    Set<String> live = indicesForAlias(alias);
+    for (String stagingIndex : indicesForAlias(stagingAlias(alias))) {
+      if (live.contains(stagingIndex)) {
+        client
+            .indices()
+            .updateAliases(
+                request ->
+                    request.actions(
+                        action ->
+                            action.remove(
+                                remove -> remove.index(stagingIndex).alias(stagingAlias(alias)))));
+      } else {
+        deleteIndex(stagingIndex);
+        log.info("고아 스테이징 인덱스를 정리했습니다. alias={}, index={}", alias, stagingIndex);
+      }
+    }
+  }
+
+  // 툼스톤은 재색인 Bulk create가 삭제된 문서를 되살리지 못하게 한다
+  public void indexDeleteTombstone(String alias, String id) throws IOException {
+    onStaging(
+        alias,
+        staging ->
+            client.index(
+                request ->
+                    request
+                        .index(staging)
+                        .id(id)
+                        .document(Map.of("id", id, "deleted", true))
+                        .requireAlias(true)
+                        .refresh(Refresh.False)));
+  }
+
   public void finalizeReindex(String alias, String newIndex) throws IOException {
     client
         .indices()
@@ -95,7 +137,7 @@ public class SearchIndexManager {
                 request
                     .index(newIndex)
                     .settings(settings -> settings.refreshInterval(time -> time.time("1s"))));
-    client.indices().refresh(request -> request.index(newIndex));
+    removeTombstones(newIndex);
 
     Set<String> oldIndices = indicesForAlias(alias);
     List<Action> actions = new ArrayList<>();
@@ -113,9 +155,16 @@ public class SearchIndexManager {
             action ->
                 action.remove(
                     remove -> remove.index(newIndex).alias(stagingAlias).mustExist(false))));
+    // 정리와 스왑 사이에 들어온 툼스톤도 검색에서 제외한다
     actions.add(
         Action.of(
-            action -> action.add(add -> add.index(newIndex).alias(alias).isWriteIndex(true))));
+            action ->
+                action.add(
+                    add ->
+                        add.index(newIndex)
+                            .alias(alias)
+                            .isWriteIndex(true)
+                            .filter(query -> query.bool(bool -> bool.mustNot(TOMBSTONE))))));
     client.indices().updateAliases(request -> request.actions(actions));
 
     for (String oldIndex : oldIndices) {
@@ -128,6 +177,22 @@ public class SearchIndexManager {
         // 스왑은 이미 끝났다. 구 인덱스 정리 실패로 재색인 성공을 깨뜨리지 않는다
         log.warn("구 인덱스 삭제 실패. index={}, cause={}", oldIndex, e.toString());
       }
+    }
+    try {
+      removeTombstones(newIndex);
+    } catch (IOException | RuntimeException e) {
+      log.warn("스왑 뒤 툼스톤 정리 실패. index={}, cause={}", newIndex, e.toString());
+    }
+  }
+
+  private void removeTombstones(String index) throws IOException {
+    refresh(index);
+    DeleteByQueryResponse response =
+        client.deleteByQuery(
+            request ->
+                request.index(index).query(TOMBSTONE).conflicts(Conflicts.Proceed).refresh(true));
+    if (Boolean.TRUE.equals(response.timedOut()) || !response.failures().isEmpty()) {
+      throw new IOException("ES 툼스톤 정리 실패. index=" + index + ", failures=" + response.failures());
     }
   }
 

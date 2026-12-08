@@ -146,11 +146,12 @@ Redisson 실행에서 알림 수는 좋아요가 켜진 토글 수와 같다. �
 
 ## 재현
 
-1. [성능 측정 기준](00-methodology.md)의 흐름으로 PostgreSQL과 Redis를 실행하고 `./perf/seed/run-seed.sh large`로 시드를 적재한다.
+1. [성능 측정 기준](00-methodology.md)에 따라 인프라를 기동하고 Flyway `V1`~`V8`을 적용한다. 앱을 종료한 뒤 `./perf/seed/run-seed.sh large`로 시드를 적재한다.
 2. `./perf/scripts/prepare-lock-contention.sh`로 대상과 사용자별 토큰(`perf/results/lock-contention-targets.json`, 6시간 유효)을 만든다. 원래 값은 `perf_backup` 스키마에 한 번만 보관한다.
-3. `./gradlew --no-daemon bootJar` 후 전략마다 앱을 재시작한다.
+3. `./gradlew --no-daemon bootJar` 후 전략마다 앱을 재시작한다. 당시 측정은 동기 리스너 기준이므로 `EVENTS_DELIVERY_MODE=in-process`로 실행한다.
 
    ```sh
+   EVENTS_DELIVERY_MODE=in-process \
    LOCK_BOOK_RATING_STRATEGY=redisson LOCK_REVIEW_LIKE_STRATEGY=redisson \
      java -jar build/libs/deokhugam-0.0.1-SNAPSHOT.jar \
      --spring.profiles.active=dev --app.security.bootstrap-admin.enabled=false \

@@ -251,6 +251,11 @@ Prometheus 피크
 
 ### 재현
 
-1. `docker compose -f compose.yaml -f compose.v2.yaml up -d postgres redis kafka` 후 `./perf/seed/run-seed.sh large`, `FORCE=true ./perf/scripts/prepare-event-coupling.sh`를 실행한다.
-2. `./gradlew --no-daemon bootJar` 후 `EVENTS_DELIVERY_MODE=outbox-kafka`로 앱을 기동한다.
-3. `WAIT_ASYNC_SEC=15 ./perf/scripts/run-event-coupling.sh after`로 k6 3종 시나리오와 정합성 SQL을 실행하고, 종료 후 `RESET_ONLY=true ./perf/scripts/run-event-coupling.sh reset`으로 원복한다.
+1. `cp -n .env.example .env`와 `docker compose -f compose.yaml -f compose.v2.yaml up -d --wait postgres redis kafka`를 실행한다. `./gradlew bootRun`으로 앱을 기동해 Flyway `V1`~`V8`을 적용한다.
+2. 앱을 종료하고 `./perf/seed/run-seed.sh large`, `FORCE=true ./perf/scripts/prepare-event-coupling.sh`를 실행한다.
+3. `./gradlew --no-daemon bootJar` 후 `EVENTS_DELIVERY_MODE=outbox-kafka`로 앱을 다시 기동한다.
+4. `WAIT_ASYNC_SEC=15 ./perf/scripts/run-event-coupling.sh after`로 k6 3종 시나리오와 정합성 SQL을 실행하고, 종료 후 `RESET_ONLY=true ./perf/scripts/run-event-coupling.sh reset`으로 원복한다.
+
+### 발행 실패 행 재처리
+
+`deokhugam_outbox_failed_count`로 발행을 포기한 행의 수를 확인한다. 원인을 해결한 뒤 관리자 토큰으로 `POST /api/admin/dlq/outbox/{id}/replay` 또는 `POST /api/admin/dlq/outbox/replay`를 호출한다. 응답은 `PENDING`으로 되돌린 행 수이며, 릴레이가 기존 이벤트 ID로 발행을 다시 시도한다.

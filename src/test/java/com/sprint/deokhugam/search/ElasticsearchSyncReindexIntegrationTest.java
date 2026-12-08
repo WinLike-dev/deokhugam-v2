@@ -9,7 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.ElasticsearchException;
+import co.elastic.clients.elasticsearch._types.Refresh;
+import co.elastic.clients.elasticsearch.core.BulkResponse;
 import co.elastic.clients.elasticsearch.core.GetResponse;
+import co.elastic.clients.elasticsearch.core.bulk.BulkOperation;
 import com.sprint.deokhugam.book.adapter.search.BookSearchDocument;
 import com.sprint.deokhugam.book.application.BookCreator;
 import com.sprint.deokhugam.book.application.BookSearchSyncService;
@@ -54,6 +57,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -223,6 +227,69 @@ class ElasticsearchSyncReindexIntegrationTest {
     assertThat(
             reviewDocument(review.getId(), document -> "재색인 중 수정".equals(document.getBookTitle())))
         .isTrue();
+  }
+
+  @Test
+  @DisplayName("재색인 중 삭제된 도서는 툼스톤이 먼저 들어가 Bulk create가 되살리지 못한다")
+  void deletedDocumentDoesNotResurrectDuringReindex() throws Exception {
+    Book book = newBook("재색인 중 삭제", "저자");
+    String staging = BOOKS_ALIAS + "_vtombstone";
+    indexManager.createBooksIndexForReindex(staging);
+
+    // Reader가 행을 읽은 뒤 삭제 이벤트가 먼저 도착한 상황
+    bookSearchSyncService.sync(BookEvent.softDeleted(book.getId()));
+    BulkResponse response =
+        client.bulk(
+            request ->
+                request.operations(
+                    BulkOperation.of(
+                        operation ->
+                            operation.create(
+                                create ->
+                                    create
+                                        .index(staging)
+                                        .id(book.getId().toString())
+                                        .document(BookSearchDocument.from(book))))));
+    assertThat(response.errors()).isTrue();
+    assertThat(response.items().getFirst().status()).isEqualTo(409);
+
+    indexManager.finalizeReindex(BOOKS_ALIAS, staging);
+
+    assertThat(count(BOOKS_ALIAS)).isZero();
+    assertThat(bookDocument(book.getId(), document -> true)).isFalse();
+  }
+
+  @Test
+  @DisplayName("스왑 뒤에도 라이브 Alias 검색은 툼스톤을 제외한다")
+  void liveAliasFiltersTombstones() throws Exception {
+    newBook("검색할 도서", "저자");
+    runJob("bookReindexJob", 1);
+    String liveIndex = indexManager.indicesForAlias(BOOKS_ALIAS).iterator().next();
+    String id = UUID.randomUUID().toString();
+    client.index(
+        request ->
+            request
+                .index(liveIndex)
+                .id(id)
+                .document(Map.of("id", id, "deleted", true))
+                .refresh(Refresh.True));
+
+    assertThat(count(liveIndex)).isEqualTo(2);
+    assertThat(count(BOOKS_ALIAS)).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("비정상 종료로 남은 고아 스테이징 인덱스는 다음 재색인 시작 때 정리된다")
+  void cleansUpAbandonedStagingIndexBeforeReindex() throws Exception {
+    newBook("고아 정리 도서", "저자");
+    String orphan = BOOKS_ALIAS + "_vorphan";
+    indexManager.createBooksIndexForReindex(orphan);
+
+    runJob("bookReindexJob", 1);
+
+    assertThat(indexManager.exists(orphan)).isFalse();
+    assertThat(indexManager.indicesForAlias(indexManager.stagingAlias(BOOKS_ALIAS))).isEmpty();
+    assertThat(count(BOOKS_ALIAS)).isEqualTo(1);
   }
 
   @Test

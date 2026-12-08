@@ -18,7 +18,7 @@ v2.0에서는 v1.0이 함께 제공하던 번들 SPA를 제거하고 **무상태
 | 영역 | 구성 |
 | :--- | :--- |
 | Runtime | Java 21, Spring Boot 4.1.1, Gradle |
-| Persistence | PostgreSQL 15, Spring Data JPA, QueryDSL 7.7, Flyway `V1`~`V7`, `ddl-auto: validate` |
+| Persistence | PostgreSQL 15, Spring Data JPA, QueryDSL 7.7, Flyway `V1`~`V8`, `ddl-auto: validate` |
 | Auth | Spring Security 7, Nimbus HS256 JWT(Access 15분·Refresh 7일), Redis RTR·Access Blacklist, OAuth2 Google/Kakao |
 | Cache | Redis Look-Aside, 캐시별 TTL·jitter, 분산 락 기반 Stampede 방어 |
 | Concurrency | Redisson, `LockTemplate` 기반 `optimistic-retry` / `pessimistic` / `redisson` 전략 |
@@ -86,7 +86,8 @@ v2.0에서는 v1.0이 함께 제공하던 번들 SPA를 제거하고 **무상태
 | `V4__add_review_active_unique_and_user_score_indexes.sql` | 활성 리뷰 부분 유니크 인덱스, 리뷰 버전, 파워 유저 정렬 인덱스 |
 | `V5__init_spring_batch_metadata.sql` | Spring Batch 6.0.5 `JobRepository` 메타데이터 |
 | `V6__create_outbox_events.sql` | `outbox_events` 테이블과 부분 인덱스 |
-| `V7__create_processed_events.sql` | `processed_events`, `dead_letter_events`, 인기 도서 FK 교체 |
+| `V7__create_processed_events.sql` | `processed_events`, `dead_letter_events`, 인기 도서 FK 교체 (Flyway 콜백에서 기존 FK 이름 정규화) |
+| `V8__cascade_notification_review_fk.sql` | 리뷰 삭제 시 알림 자동 삭제 FK |
 
 ### 런타임 Feature Switch
 
@@ -138,6 +139,8 @@ src/main/java/com/sprint/deokhugam/
 
 ### 6.1 인프라 기동
 
+Java 21, Docker Compose, `jq`가 필요합니다. 성능 시나리오를 실행하려면 k6도 설치합니다.
+
 ```sh
 cp -n .env.example .env
 docker compose -f compose.yaml -f compose.v2.yaml up -d --build --wait
@@ -152,33 +155,39 @@ docker compose -f monitoring/compose.local.yaml up -d
 - Prometheus: `http://localhost:9090`
 - Grafana: `http://localhost:3000` (`admin` / `admin`)
 
-### 6.2 시드 적재
+### 6.2 Flyway 선행 기동과 시드 적재
 
 ```sh
+# 1) 앱을 한 번 기동해 Flyway V1~V8을 적용한다
+./gradlew bootRun
+# 앱이 기동되고 Flyway 적용이 끝나면 Ctrl+C로 종료한다
+
+# 2) 시드를 적재한다. seed.sql이 users를 초기화하므로 첫 기동에서 만든 로컬 admin은 사라진다
 ./perf/seed/run-seed.sh large
+
+# 3) 앱을 다시 기동해 로컬 admin 계정을 재생성한다
+./gradlew bootRun
 ```
 
 `large` 프로파일은 사용자 50,000(탈퇴 1,000 포함), 도서 50,000, 리뷰 200,000, 좋아요 400,000, 댓글 200,000을 적재합니다. 완료 시 k6가 재사용할 핫 도서·리뷰·사용자 ID와 검색 키워드가 `perf/seed/targets.json`에 생성됩니다.
 
-### 6.3 애플리케이션 기동
+### 6.3 애플리케이션 기동과 초기 색인
+
+재기동한 `dev` 프로필은 `.env`를 읽고 `.env`의 `ADMIN_EMAIL`/`ADMIN_PASSWORD`로 로컬 관리자 계정을 다시 생성합니다. 초기 Elasticsearch 색인은 이 계정의 Access Token으로 아래 잡을 순서대로 한 번 실행합니다.
 
 ```sh
-./gradlew bootRun
+. ./.env
+ADMIN_TOKEN=$(jq -n --arg email "$ADMIN_EMAIL" --arg password "$ADMIN_PASSWORD" \
+  '{email: $email, password: $password}' | \
+  curl -fsS -H "Content-Type: application/json" -d @- \
+    "http://localhost:8080/api/auth/login" | jq -er .accessToken)
+curl -fsS -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+  "http://localhost:8080/api/admin/batches/bookReindexJob/run" | jq -e '.[0] | select(.status == "COMPLETED")'
+curl -fsS -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+  "http://localhost:8080/api/admin/batches/reviewReindexJob/run" | jq -e '.[0] | select(.status == "COMPLETED")'
 ```
 
-`dev` 프로필이 `.env`를 읽고 Flyway `V1`~`V7`을 적용하며, `.env`의 `ADMIN_EMAIL`/`ADMIN_PASSWORD`로 로컬 관리자 계정을 한 번 생성합니다. 초기 Elasticsearch 색인은 이 계정의 Access Token으로 아래 잡을 한 번 실행합니다.
-
-```sh
-ADMIN_TOKEN=$(curl -s -X POST -H "Content-Type: application/json" \
-  -d '{"email":"admin@deokhugam.local","password":"Admin1234!"}' \
-  "http://localhost:8080/api/auth/login" | jq -r .accessToken)
-curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
-  "http://localhost:8080/api/admin/batches/bookReindexJob/run"
-curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
-  "http://localhost:8080/api/admin/batches/reviewReindexJob/run"
-```
-
-이후 도서·리뷰 변경은 Outbox → Kafka → Elasticsearch 증분 동기화로 반영됩니다.
+두 잡의 응답에서 `status`가 `COMPLETED`인지 확인합니다. 이후 도서·리뷰 변경은 Outbox → Kafka → Elasticsearch 증분 동기화로 반영됩니다.
 
 ### 6.4 k6 재현
 
