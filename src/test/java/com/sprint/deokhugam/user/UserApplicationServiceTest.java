@@ -20,7 +20,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
-/** 호출 순서와 오류 전파 검증. 실제 DB 롤백은 이 단위 테스트의 검증 범위가 아니다. */
 class UserApplicationServiceTest {
 
   private final UserCommand command = mock(UserCommand.class);
@@ -36,11 +35,11 @@ class UserApplicationServiceTest {
   @Test
   void 연관_데이터를_먼저_정리하고_유저를_마지막에_삭제한다() {
     service.cleanupUserWithRelatedData(id);
-    InOrder order = inOrder(notifications, likes, comments, reviews, command);
-    order.verify(notifications).deleteByUser(id);
+    InOrder order = inOrder(likes, comments, reviews, notifications, command);
     order.verify(likes).deleteLikesByUserId(id);
     order.verify(comments).deleteCommentsByUser(id);
     order.verify(reviews).deleteReviewsWithRelatedDataByUserId(id);
+    order.verify(notifications).deleteByUser(id);
     order.verify(command).delete(id);
   }
 
@@ -49,7 +48,7 @@ class UserApplicationServiceTest {
     IllegalStateException failure = new IllegalStateException("좋아요 정리 실패");
     when(likes.deleteLikesByUserId(id)).thenThrow(failure);
     assertThatThrownBy(() -> service.cleanupUserWithRelatedData(id)).isSameAs(failure);
-    verifyNoInteractions(comments, reviews, command);
+    verifyNoInteractions(comments, reviews, notifications, command);
   }
 
   @Test

@@ -24,8 +24,7 @@ class PopularBookRankingSchedulerTest {
     return new PopularBookRankingScheduler(
         batchRunner,
         legacyRanking,
-        new BatchJobProperties(
-            v2Enabled, 500, 50, 3, 10, Duration.ofMinutes(10), Duration.ofSeconds(30)));
+        new BatchJobProperties(v2Enabled, 500, 50, 3, 10, Duration.ofSeconds(30)));
   }
 
   @Test

@@ -3,6 +3,7 @@ package com.sprint.deokhugam.book.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.sprint.deokhugam.book.FakeBookRepositoryPort;
 import com.sprint.deokhugam.book.FakeThumbnailStoragePort;
@@ -15,6 +16,7 @@ import com.sprint.deokhugam.book.domain.Isbn;
 import com.sprint.deokhugam.book.domain.ThumbnailDeleteEvent;
 import com.sprint.deokhugam.book.domain.exception.BookErrorCode;
 import com.sprint.deokhugam.common.cache.CacheInvalidation;
+import com.sprint.deokhugam.common.cache.CacheRegion;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.support.RecordingDomainEventPublisher;
 import java.time.LocalDate;
@@ -31,12 +33,13 @@ class BookWriterApplicationServiceTest {
   // 스프링 대신 발행된 이벤트를 리스트에 모은다. 파일 뒷정리는 ThumbnailCleanupListenerTest에서 본다
   private final RecordingDomainEventPublisher publisher = new RecordingDomainEventPublisher();
   private final List<Object> events = publisher.payloads();
+  private final CacheInvalidation cacheInvalidation = mock(CacheInvalidation.class);
   private final BookWriterApplicationService service =
       new BookWriterApplicationService(
           thumbnailStoragePort,
           new BookCreator(bookRepositoryPort, publisher),
           new BookUpdater(bookRepositoryPort, publisher),
-          mock(CacheInvalidation.class));
+          cacheInvalidation);
 
   private static final String OLD_URL = FakeThumbnailStoragePort.BASE_URL + "books/old.png";
 
@@ -274,6 +277,7 @@ class BookWriterApplicationServiceTest {
     assertThat(bookDto.publishedDate()).isEqualTo(LocalDate.of(2021, 2, 2));
     assertThat(bookDto.isbn()).isEqualTo("9788966260959");
     assertThat(bookRepositoryPort.count()).isEqualTo(1);
+    verify(cacheInvalidation).evictAll(CacheRegion.POPULAR_BOOKS);
   }
 
   // (2-2)

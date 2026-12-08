@@ -21,6 +21,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Getter
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -28,6 +29,7 @@ import lombok.experimental.FieldDefaults;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Builder(access = AccessLevel.PRIVATE)
 @Entity
+@DynamicUpdate
 @Table(
     name = "reviews",
     indexes = {
@@ -75,7 +77,7 @@ public class Review extends BaseSoftDeletableEntity {
   @JoinColumn(name = "book_id", nullable = false)
   Book book;
 
-  // 좋아요 수를 낙관적 락으로 갱신할 때 충돌을 잡는다
+  // 리뷰 변경과 낙관적 좋아요 토글의 버전 충돌을 잡는다
   @Version
   @Column(name = "version", nullable = false)
   Long version;

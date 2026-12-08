@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.config.PasswordConfig;
 import com.sprint.deokhugam.common.exception.BusinessException;
@@ -29,7 +30,8 @@ class UserServiceTest {
   private final UserRepositoryPort repository = mock(UserRepositoryPort.class);
   private final Argon2PasswordHasher hasher =
       new Argon2PasswordHasher(new PasswordConfig().passwordEncoder());
-  private final UserCommandService commands = new UserCommandService(repository, hasher);
+  private final UserCommandService commands =
+      new UserCommandService(repository, hasher, mock(CacheInvalidation.class));
   private final UserQueryService queries =
       new UserQueryService(repository, hasher, disabledCache(), new CacheTransactions());
   private final AtomicReference<User> saved = new AtomicReference<>();

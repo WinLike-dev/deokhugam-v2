@@ -10,5 +10,4 @@ public record BatchJobProperties(
     int purgeChunkSize,
     int retryLimit,
     int skipLimit,
-    Duration scheduleLockLease,
     Duration scheduleLockAtLeast) {}

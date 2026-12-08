@@ -21,7 +21,6 @@ public class BatchScheduleLock {
   static final String PREFIX = "lock:batch:";
 
   private final RedissonClient redisson;
-  private final BatchJobProperties properties;
 
   /*
    holdAtLeast가 양수면 끝난 뒤에도 그 시간 동안 완료 표시를 남긴다.
@@ -46,15 +45,18 @@ public class BatchScheduleLock {
       }
       return true;
     } finally {
-      if (lock.isHeldByCurrentThread()) {
+      try {
         lock.unlock();
+      } catch (IllegalMonitorStateException e) {
+        log.warn("실행 중 스케줄 락 소유권을 잃었습니다. job={}", jobName);
       }
     }
   }
 
   private boolean tryLock(RLock lock) {
     try {
-      return lock.tryLock(0, properties.scheduleLockLease().toMillis(), TimeUnit.MILLISECONDS);
+      // lease를 -1로 두면 Redisson Watchdog이 실행 중 자동 갱신한다
+      return lock.tryLock(0, -1, TimeUnit.MILLISECONDS);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return false;

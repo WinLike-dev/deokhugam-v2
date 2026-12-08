@@ -80,6 +80,11 @@ public class ReviewRepositoryAdapter implements ReviewQueryPort, ReviewRepositor
   }
 
   @Override
+  public Optional<Review> getByIdIncludingDeletedForUpdate(UUID reviewId) {
+    return reviewJpaRepository.findByIdIncludingDeletedForUpdate(reviewId);
+  }
+
+  @Override
   public void requireActiveById(UUID reviewId) {
     reviewJpaRepository.requireActiveById(reviewId);
   }
@@ -115,13 +120,13 @@ public class ReviewRepositoryAdapter implements ReviewQueryPort, ReviewRepositor
   }
 
   @Override
-  public List<UUID> getIdsByBookId(UUID bookId) {
-    return reviewQuerydslRepository.getIdsByBookId(bookId);
+  public List<UUID> lockIdsByBookId(UUID bookId) {
+    return reviewJpaRepository.lockIdsByBookId(bookId);
   }
 
   @Override
-  public List<UUID> getIdsByUserIdIncludingDeleted(UUID userId) {
-    return reviewQuerydslRepository.getIdsByUserIdIncludingDeleted(userId);
+  public List<UUID> lockIdsByUserId(UUID userId) {
+    return reviewJpaRepository.lockIdsByUserId(userId);
   }
 
   @Override
@@ -137,5 +142,15 @@ public class ReviewRepositoryAdapter implements ReviewQueryPort, ReviewRepositor
   @Override
   public void decreaseCommentCount(UUID reviewId) {
     reviewQuerydslRepository.decreaseCommentCount(reviewId);
+  }
+
+  @Override
+  public boolean increaseLikeCount(UUID reviewId, Long expectedVersion) {
+    return reviewQuerydslRepository.increaseLikeCount(reviewId, expectedVersion);
+  }
+
+  @Override
+  public boolean decreaseLikeCount(UUID reviewId, Long expectedVersion) {
+    return reviewQuerydslRepository.decreaseLikeCount(reviewId, expectedVersion);
   }
 }

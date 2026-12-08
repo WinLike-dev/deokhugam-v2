@@ -28,12 +28,11 @@ public class UserApplicationService implements UserCleanupUseCase {
   @Override
   @Transactional
   public void cleanupUserWithRelatedData(UUID targetId) {
-
-    notificationCleaner.deleteByUser(targetId);
     reviewLikeCommand.deleteLikesByUserId(targetId);
     commentUseCase.deleteCommentsByUser(targetId);
     reviewCleanupUseCase.deleteReviewsWithRelatedDataByUserId(targetId);
+    // 리뷰 하드 삭제의 FK cascade와 같은 순서로 알림을 마지막에 정리한다
+    notificationCleaner.deleteByUser(targetId);
     userCommand.delete(targetId);
-    // 유저 아이디로 삭제 메서드 요청해야함 지금은
   }
 }

@@ -4,6 +4,8 @@ import com.sprint.deokhugam.book.application.provided.command.BookReviewStatsCom
 import com.sprint.deokhugam.book.application.provided.query.BookFinder;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.comment.application.provided.CommentUseCase;
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
+import com.sprint.deokhugam.common.cache.CacheRegion;
 import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
@@ -41,6 +43,7 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,6 +60,7 @@ public class ReviewApplicationService implements ReviewUseCase {
   private final ReviewRepositoryPort reviewRepositoryPort;
   private final ReviewSearchPort reviewSearchPort;
   private final CacheTransactions cacheTransactions;
+  private final CacheInvalidation cacheInvalidation;
 
   private final CommentUseCase commentUseCase;
   private final BookReviewStatsCommand bookReviewStatsCommand;
@@ -189,20 +193,33 @@ public class ReviewApplicationService implements ReviewUseCase {
           Optional<ReviewLike> foundReviewLike =
               reviewLikeRepositoryPort.getByUserIdAndReviewId(requestUserId, reviewId);
 
+          ReviewLike existing = foundReviewLike.orElse(null);
+          boolean liked = existing == null || !existing.isLiked();
+          // 취소는 변경 감지로 갱신되기 전의 활성화 시각을 사용한다
+          Instant previousActivation =
+              liked
+                  ? null
+                  : Objects.requireNonNullElse(existing.getUpdatedAt(), existing.getCreatedAt());
+
+          // 좋아요 행을 쓰기 전에 리뷰부터 갱신한다. 낙관적 전략은 읽은 버전이 바뀌면 다시 시도한다
+          Long expectedVersion = lock.optimisticRetry() ? review.getVersion() : null;
+          boolean updated =
+              liked
+                  ? reviewRepositoryPort.increaseLikeCount(reviewId, expectedVersion)
+                  : reviewRepositoryPort.decreaseLikeCount(reviewId, expectedVersion);
+          if (!updated) {
+            if (lock.optimisticRetry()) {
+              throw new OptimisticLockingFailureException("리뷰 버전 충돌. reviewId=" + reviewId);
+            }
+            throw new BusinessException(ReviewErrorCode.NOT_FOUND);
+          }
+
+          Instant activityAt = liked ? Instant.now() : previousActivation;
           ReviewLike reviewLike = toggleOrCreateReviewLike(foundReviewLike, review, user);
           UUID authorId = review.getUser().getId();
-          Instant now = Instant.now();
-
           publishReview(ReviewEvent.statsUpdated(reviewId));
 
-          String action =
-              reviewLike.isLiked() ? UserActivityEvent.LIKE_ADDED : UserActivityEvent.LIKE_REMOVED;
-          // 취소는 좋아요를 켰던 기간의 지표만 차감한다.
-          Instant activityAt =
-              reviewLike.isLiked()
-                  ? now
-                  : Objects.requireNonNullElse(
-                      reviewLike.getUpdatedAt(), reviewLike.getCreatedAt());
+          String action = liked ? UserActivityEvent.LIKE_ADDED : UserActivityEvent.LIKE_REMOVED;
           publishActivity(
               UserActivityEvent.ofActor(
                   action, user.getId(), reviewId, review.getCreatedAt(), activityAt));
@@ -235,6 +252,7 @@ public class ReviewApplicationService implements ReviewUseCase {
           review.softDelete();
           // 논리 삭제된 리뷰는 도서 집계에서 뺀다 (#42)
           bookReviewStatsCommand.removeReview(review.getBook(), review.getRating());
+          cacheInvalidation.evictAll(CacheRegion.POPULAR_REVIEWS);
           publishReview(ReviewEvent.softDeleted(reviewId));
           return null;
         });
@@ -252,10 +270,11 @@ public class ReviewApplicationService implements ReviewUseCase {
         bookId,
         lock -> {
           User requester = userFinder.findByIdOrThrow(requestUserId);
-          lock.lockRow(() -> bookFinder.findByIdForUpdate(bookId));
+          // 리뷰 집계와 하위 행을 정리하기 전에 도서 → 리뷰 순서로 잠근다
+          bookFinder.findByIdForUpdate(bookId);
           Review review =
               reviewRepositoryPort
-                  .getByIdIncludingDeleted(reviewId)
+                  .getByIdIncludingDeletedForUpdate(reviewId)
                   .orElseThrow(() -> new BusinessException(ReviewErrorCode.NOT_FOUND));
 
           if (requester.getRole() != Role.ADMIN
@@ -272,6 +291,7 @@ public class ReviewApplicationService implements ReviewUseCase {
           }
 
           reviewRepositoryPort.delete(review);
+          cacheInvalidation.evictAll(CacheRegion.POPULAR_REVIEWS);
           publishReview(ReviewEvent.hardDeleted(reviewId));
           return null;
         });
@@ -297,17 +317,10 @@ public class ReviewApplicationService implements ReviewUseCase {
     ReviewLike reviewLike;
     if (foundReviewLike.isPresent()) {
       reviewLike = foundReviewLike.get();
-      boolean liked = reviewLike.toggle();
-
-      if (liked) {
-        review.increaseLikeCount();
-      } else {
-        review.decreaseLikeCount();
-      }
+      reviewLike.toggle();
     } else {
       reviewLike = ReviewLike.init(review, user);
       reviewLikeRepositoryPort.save(reviewLike);
-      review.increaseLikeCount();
     }
     return reviewLike;
   }
