@@ -1,6 +1,7 @@
 package com.sprint.deokhugam.common.batch;
 
 import com.sprint.deokhugam.common.ranking.RankingPeriod;
+import com.sprint.deokhugam.common.search.SearchReindexBatchRunner;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -20,6 +21,7 @@ public class AdminBatchController {
 
   private final RankingBatchRunner runner;
   private final MaintenanceBatchRunner maintenanceRunner;
+  private final SearchReindexBatchRunner searchReindexRunner;
 
   @PostMapping("/{jobName}/run")
   public ResponseEntity<List<BatchRunResult>> run(
@@ -31,6 +33,9 @@ public class AdminBatchController {
           LocalDate targetDate,
       @RequestParam(required = false) Instant cutoff,
       @RequestParam(required = false) Long runId) {
+    if (searchReindexRunner.supports(jobName)) {
+      return ResponseEntity.ok(List.of(searchReindexRunner.runManually(jobName, runId)));
+    }
     if (maintenanceRunner.supports(jobName)) {
       return ResponseEntity.ok(
           List.of(

@@ -118,9 +118,9 @@ app:
     batch-size: 100
     max-attempts: 10
     retention: ${RETENTION_OUTBOX_EVENTS:7d}
-  # 검색 엔진은 PR #13의 Kafka 동기화·재색인 전까지 QueryDSL을 기본으로 둔다
+  # 기본 검색 엔진은 Elasticsearch. ES 장애 시 fallback-enabled가 QueryDSL로 대체한다
   search:
-    engine: ${SEARCH_ENGINE:querydsl}
+    engine: ${SEARCH_ENGINE:elasticsearch}
     fallback-enabled: ${SEARCH_FALLBACK_ENABLED:true}
     books-alias: ${ES_BOOKS_ALIAS:deokhugam_books}
     reviews-alias: ${ES_REVIEWS_ALIAS:deokhugam_reviews}
