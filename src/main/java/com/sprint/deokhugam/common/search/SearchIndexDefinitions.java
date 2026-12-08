@@ -95,7 +95,8 @@ public final class SearchIndexDefinitions {
           "reviewCount": {"type": "integer"},
           "rating": {"type": "double"},
           "createdAt": {"type": "date_nanos"},
-          "updatedAt": {"type": "date_nanos"}
+          "updatedAt": {"type": "date_nanos"},
+          "deleted": {"type": "boolean"}
         }
       }
       """;
@@ -129,7 +130,8 @@ public final class SearchIndexDefinitions {
           "likeCount": {"type": "integer"},
           "commentCount": {"type": "integer"},
           "createdAt": {"type": "date_nanos"},
-          "updatedAt": {"type": "date_nanos"}
+          "updatedAt": {"type": "date_nanos"},
+          "deleted": {"type": "boolean"}
         }
       }
       """;

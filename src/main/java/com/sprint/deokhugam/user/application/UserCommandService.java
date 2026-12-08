@@ -1,5 +1,7 @@
 package com.sprint.deokhugam.user.application;
 
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
+import com.sprint.deokhugam.common.cache.CacheRegion;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
 import com.sprint.deokhugam.user.application.dto.command.RegisterUserCommand;
@@ -20,6 +22,7 @@ import com.sprint.deokhugam.user.domain.ranking.UserRankingStats;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
@@ -32,10 +35,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class UserCommandService implements UserCommand, UserActivityCommand {
 
+  private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
   private final UserRepositoryPort userRepositoryPort;
   private final PasswordHasher passwordHasher;
-
-  private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+  private final CacheInvalidation cacheInvalidation;
 
   @Override
   public UserResult registerUser(RegisterUserCommand request) {
@@ -62,11 +66,13 @@ public class UserCommandService implements UserCommand, UserActivityCommand {
     User user = getUser(userId);
 
     user.softDelete();
+    cacheInvalidation.evictAll(CacheRegion.POWER_USERS);
   }
 
   @Override
   public void delete(UUID userId) {
     userRepositoryPort.remove(userId);
+    cacheInvalidation.evictAll(CacheRegion.POWER_USERS);
   }
 
   @Override
@@ -76,6 +82,7 @@ public class UserCommandService implements UserCommand, UserActivityCommand {
     }
     User user = getUser(userId);
     user.updateNickname(nickname);
+    cacheInvalidation.evictAll(CacheRegion.POWER_USERS);
 
     return UserResult.from(user);
   }
@@ -95,7 +102,10 @@ public class UserCommandService implements UserCommand, UserActivityCommand {
       throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     }
 
-    LocalDate occurredOn = event.occurredAt().atZone(SEOUL).toLocalDate();
+    LocalDate occurredOn = LocalDate.ofInstant(event.occurredAt(), SEOUL);
+    if (occurredOn.isAfter(LocalDate.now(SEOUL))) {
+      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+    }
     boolean author =
         switch (event.role()) {
           case UserActivityEvent.AUTHOR -> true;
@@ -115,28 +125,43 @@ public class UserCommandService implements UserCommand, UserActivityCommand {
       throw new BusinessException(CommonErrorCode.INVALID_INPUT);
     }
 
-    // 자정 직후 마감 전에 어제 이벤트가 도착해도 버리지 않는다. 미래 날짜만 막는다
-    if (occurredOn.isAfter(stats.current().daily().date())) {
-      throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+    // 첫 마감 전에도 일간 버킷 날짜를 기준으로 새 기간을 연다
+    UserRankingStats rolled =
+        occurredOn.isAfter(stats.current().daily().date()) ? stats.close(occurredOn) : stats;
+
+    LocalDate reviewCreatedOn = author ? LocalDate.ofInstant(event.reviewCreatedAt(), SEOUL) : null;
+    PeriodStats current = applyToBuckets(rolled.current(), event, occurredOn, reviewCreatedOn);
+
+    PeriodStats published = rolled.published();
+    if (rolled.lastPublished() != null && occurredOn.isBefore(rolled.lastPublished())) {
+      // 마감 전에 발생한 지연 이벤트는 공개된 기간에도 반영한다
+      published = applyToBuckets(published, event, occurredOn, reviewCreatedOn);
     }
 
-    // 작성자 지표는 리뷰를 쓴 날이 속한 기간에만 더한다
-    LocalDate reviewCreatedOn = author ? event.reviewCreatedAt().atZone(SEOUL).toLocalDate() : null;
+    user.updateRankingStats(new UserRankingStats(current, published, rolled.lastPublished()));
+    if (!published.equals(stats.published())
+        || !Objects.equals(rolled.lastPublished(), stats.lastPublished())) {
+      cacheInvalidation.evictAll(CacheRegion.POWER_USERS);
+    }
+  }
 
-    PeriodStats current = stats.current();
-    PeriodStats updatedCurrent = current;
-
+  private PeriodStats applyToBuckets(
+      PeriodStats buckets,
+      UserActivityEvent event,
+      LocalDate occurredOn,
+      LocalDate reviewCreatedOn) {
+    PeriodStats updated = buckets;
     for (Period period :
-        List.of(current.daily(), current.weekly(), current.monthly(), current.allTime())) {
-      if (period.covers(occurredOn) && (!author || period.covers(reviewCreatedOn))) {
-        updatedCurrent =
-            updatedCurrent.withPeriod(
-                period.withMetrics(applyAction(period.metrics(), event.action(), author)));
+        List.of(buckets.daily(), buckets.weekly(), buckets.monthly(), buckets.allTime())) {
+      if (period.covers(occurredOn)
+          && (reviewCreatedOn == null || period.covers(reviewCreatedOn))) {
+        updated =
+            updated.withPeriod(
+                period.withMetrics(
+                    applyAction(period.metrics(), event.action(), reviewCreatedOn != null)));
       }
     }
-
-    user.updateRankingStats(
-        new UserRankingStats(updatedCurrent, stats.published(), stats.lastPublished()));
+    return updated;
   }
 
   private UserActivityMetrics applyAction(

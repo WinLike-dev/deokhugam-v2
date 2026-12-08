@@ -3,8 +3,10 @@ package com.sprint.deokhugam.support;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,7 +29,12 @@ class FlywayMigrationTest {
   void migrationsApplied() {
     MigrationInfo current = flyway.info().current();
     assertThat(current).isNotNull();
-    assertThat(current.getVersion().getVersion()).isEqualTo("7");
+    assertThat(current.getVersion().getVersion()).isEqualTo("8");
+    // V7을 이미 적용한 DB도 체크섬 검증을 통과해야 한다
+    assertThat(
+            jdbcTemplate.queryForObject(
+                "select checksum from flyway_schema_history where version = '7'", Integer.class))
+        .isEqualTo(-893753465);
 
     List<String> tables =
         jdbcTemplate.queryForList(
@@ -197,5 +204,79 @@ class FlywayMigrationTest {
                 """,
                 String.class))
         .isEqualTo("CASCADE");
+
+    // 리뷰가 지워지면 알림 행도 DB가 함께 지운다
+    assertThat(
+            jdbcTemplate.queryForObject(
+                """
+                select delete_rule from information_schema.referential_constraints
+                where constraint_schema = 'public' and constraint_name = 'fk_notifications_review'
+                """,
+                String.class))
+        .isEqualTo("CASCADE");
+  }
+
+  @Test
+  @DisplayName("V6에서 Hibernate 자동 명명 FK가 남아 있어도 V7·V8이 CASCADE로 다시 만든다")
+  void migratesLegacyAutoNamedForeignKeys() {
+    String schema = "flyway_legacy";
+    jdbcTemplate.execute("drop schema if exists " + schema + " cascade");
+    try {
+      DataSource dataSource = jdbcTemplate.getDataSource();
+      Flyway.configure()
+          .dataSource(dataSource)
+          .schemas(schema)
+          .defaultSchema(schema)
+          .locations("classpath:db/migration")
+          .createSchemas(true)
+          .cleanDisabled(true)
+          .target(MigrationVersion.fromVersion("6"))
+          .load()
+          .migrate();
+
+      // v1.0에서 Hibernate가 자동 명명한 FK를 흉내 낸다
+      jdbcTemplate.execute(
+          "alter table " + schema + ".popular_books drop constraint fk_popular_books_book");
+      jdbcTemplate.execute(
+          "alter table "
+              + schema
+              + ".popular_books add constraint fk_hibernate_popular_books_7"
+              + " foreign key (book_id) references "
+              + schema
+              + ".books (id)");
+      jdbcTemplate.execute(
+          "alter table "
+              + schema
+              + ".notifications add constraint fk_hibernate_notifications_9"
+              + " foreign key (review_id) references "
+              + schema
+              + ".reviews (id)");
+
+      Flyway.configure()
+          .dataSource(dataSource)
+          .schemas(schema)
+          .defaultSchema(schema)
+          .locations("classpath:db/migration")
+          .createSchemas(true)
+          .cleanDisabled(true)
+          .target(MigrationVersion.fromVersion("8"))
+          .load()
+          .migrate();
+
+      assertThat(
+              jdbcTemplate.queryForList(
+                  """
+                  select constraint_name || ':' || delete_rule
+                  from information_schema.referential_constraints
+                  where constraint_schema = ?
+                    and (constraint_name like 'fk_hibernate_%'
+                         or constraint_name in ('fk_popular_books_book', 'fk_notifications_review'))
+                  """,
+                  String.class, schema))
+          .containsExactlyInAnyOrder(
+              "fk_popular_books_book:CASCADE", "fk_notifications_review:CASCADE");
+    } finally {
+      jdbcTemplate.execute("drop schema if exists " + schema + " cascade");
+    }
   }
 }

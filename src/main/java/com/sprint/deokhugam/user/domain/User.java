@@ -67,6 +67,10 @@ public class User extends BaseSoftDeletableEntity {
     this.role = role;
   }
 
+  public boolean hasLocalPassword() {
+    return password != null;
+  }
+
   public void updateNickname(String nickname) {
     if (this.nickname.equals(nickname)) {
       throw new BusinessException(UserErrorCode.DUPLICATE_NICKNAME);

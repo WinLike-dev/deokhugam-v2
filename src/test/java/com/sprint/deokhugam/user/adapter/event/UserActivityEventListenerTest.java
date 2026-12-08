@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.user.UserTestFixtures;
 import com.sprint.deokhugam.user.application.UserCommandService;
 import com.sprint.deokhugam.user.application.provided.command.UserActivityCommand;
@@ -122,7 +123,8 @@ class UserActivityEventListenerTest {
 
     @Bean
     UserActivityCommand activityCommand(UserRepositoryPort repository) {
-      return new UserCommandService(repository, mock(PasswordHasher.class));
+      return new UserCommandService(
+          repository, mock(PasswordHasher.class), mock(CacheInvalidation.class));
     }
 
     @Bean

@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
+import com.sprint.deokhugam.common.cache.CacheRegion;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.user.UserTestFixtures;
 import com.sprint.deokhugam.user.application.dto.command.RegisterUserCommand;
@@ -24,7 +26,9 @@ import org.mockito.ArgumentCaptor;
 class UserCommandServiceTest {
   private final UserRepositoryPort repository = mock(UserRepositoryPort.class);
   private final PasswordHasher hasher = mock(PasswordHasher.class);
-  private final UserCommandService service = new UserCommandService(repository, hasher);
+  private final CacheInvalidation cacheInvalidation = mock(CacheInvalidation.class);
+  private final UserCommandService service =
+      new UserCommandService(repository, hasher, cacheInvalidation);
   private final UUID id = UUID.randomUUID();
 
   @Test
@@ -130,6 +134,7 @@ class UserCommandServiceTest {
     assertThat(user.isDeleted()).isTrue();
     assertThat(user.getDeletedAt()).isNotNull();
     verify(repository, never()).remove(any());
+    verify(cacheInvalidation).evictAll(CacheRegion.POWER_USERS);
   }
 
   @Test
@@ -165,5 +170,6 @@ class UserCommandServiceTest {
   void 최종_삭제는_저장소에_유저_ID를_전달한다() {
     service.delete(id);
     verify(repository).remove(id);
+    verify(cacheInvalidation).evictAll(CacheRegion.POWER_USERS);
   }
 }

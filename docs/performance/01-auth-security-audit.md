@@ -42,7 +42,7 @@ v1.0은 `spring-security-crypto`(Argon2 해싱)와 요청 헤더(`Deokhugam-Requ
 | 7 | 회원 탈퇴 직후 다른 기기 Access·Refresh 사용 | — | `401 AUTH_INVALID_TOKEN` | `auth:revoked-before:{userId}` 즉시 차단 |
 | 8 | 로테이션 완료된 구 Refresh Token 재사용(탈취 시뮬레이션) | — | `401 AUTH_TOKEN_REUSE_DETECTED` → 후속 정상 토큰도 `401` | `deokhugam_auth_token_reuse_detected_total` +1, 패밀리 전체 폐기 |
 
-추가 회귀 검증은 `RedisTokenStoreAdapterTest`(초 경계·동시 회전·탈퇴 후 세션 저장 차단), `NimbusJwtTokenProviderTest`(만료·필수 클레임), `SecurityConfigTest`·`PublicPrometheusSecurityConfigTest`(경로·메서드별 권한과 Prometheus 설정 양쪽 분기), `UserDeletionTransactionTest`(Redis 장애 시 삭제 롤백)에서 수행한다.
+추가 회귀 검증은 `RedisTokenStoreAdapterTest`(초 경계·동시 회전·탈퇴 후 세션 저장 차단), `NimbusJwtTokenProviderTest`(만료·필수 클레임·issuer, 운영 예시 키 거부), `SecurityConfigTest`·`PublicPrometheusSecurityConfigTest`(경로·메서드별 권한과 Prometheus 설정 양쪽 분기), `UserDeletionTransactionTest`(Redis 장애 시 삭제 롤백)에서 수행한다.
 
 Redis와 DB는 분산 트랜잭션으로 묶이지 않는다. Redis 폐기 후 DB 커밋이 실패하면 세션 폐기는 유지된다. 현재 Lua 스크립트는 단일 Redis 인스턴스를 전제로 하며, 앱과 Redis의 시계 동기화 및 폐기 키 보존이 필요하다.
 
@@ -51,4 +51,5 @@ Redis와 DB는 분산 트랜잭션으로 묶이지 않는다. Redis 폐기 후 D
 - Google·Kakao 콜백은 60초 유효한 코드만 리다이렉트한다. 코드 교환으로 받은 JWT로 보호 API 호출, Refresh 회전, 로그아웃을 검증했다. 공급자별 로그인 성공·실패는 `deokhugam.auth.login`에 기록한다.
 - Redis `GETDEL`로 만료·재사용을 차단하고, 동시 소비 요청 2건 중 1건만 성공함을 확인했다.
 - 같은 사용자의 Google·Kakao 연동, 미검증·탈퇴 이메일 차단, 영구 삭제 시 연동 행 삭제를 검증했다. 소셜 전용 계정의 비밀번호 로그인은 `400 AUTH_SOCIAL_ACCOUNT_ONLY`를 반환한다.
+- 공급자가 이메일을 검증했더라도 비밀번호 계정에 새 연동을 만들 수 없다. 콜백은 실패 URL에 `error=AUTH_OAUTH2_LOCAL_ACCOUNT_CONFLICT`를 붙여 리다이렉트한다. 소셜 전용 계정은 공급자를 추가할 수 있고 기존 연동으로 다시 로그인할 수 있다.
 - `app.oauth2.enabled=false`에서 공급자 키 없이 기동하고 기존 인증 테스트를 통과했다.

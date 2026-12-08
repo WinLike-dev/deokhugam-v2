@@ -14,16 +14,16 @@ docker compose -f compose.yaml -f compose.v2.yaml up -d --build --wait
 # 2. 로컬 Prometheus(9090) + Grafana(3000) 기동
 docker compose -f monitoring/compose.local.yaml up -d
 
-# 3. 애플리케이션 기동 (Flyway V1~V7 적용 및 /actuator/prometheus 노출)
+# 3. 애플리케이션 기동 (Flyway V1~V8 적용 및 /actuator/prometheus 노출)
 ./gradlew bootRun
 ```
 
-- Prometheus: `http://localhost:9090/targets` (`deokhugam-local` UP 확인)
+- Prometheus는 `http://localhost:9090/targets`에서 수집 상태를 확인한다. Docker의 호스트 게이트웨이에서 루프백 주소에 접근할 수 없는 환경에서는 호스트에서 Prometheus를 실행해 `127.0.0.1:8080`을 수집 대상으로 지정하거나, 아래 스크립트로 앱 엔드포인트를 직접 수집한다.
 - Grafana: `http://localhost:3000` (`admin` / `admin`, `Deokhugam - Baseline`과 `Deokhugam v2 - Observability Overview` 대시보드 자동 프로비저닝)
 
 ## 시드 데이터 규모
 
-`./perf/seed/run-seed.sh [smoke|medium|large]`로 적재하며, 실행 완료 시 `perf/seed/targets.json`에 핫 도서/리뷰/사용자 ID와 검색 키워드가 함께 생성된다.
+Flyway 적용이 끝나면 앱을 종료하고 `./perf/seed/run-seed.sh [smoke|medium|large]`로 적재한다. 실행 완료 시 `perf/seed/targets.json`에 핫 도서·리뷰·사용자 ID와 검색 키워드가 생성된다. 적재 후 앱을 다시 기동한다.
 
 | 프로파일 | users (탈퇴 포함) | books | reviews | review_likes | comments | 용도 |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
@@ -61,8 +61,9 @@ docker compose -f monitoring/compose.local.yaml up -d
 
 ## 스모크 검증
 
+`smoke` 시드 적재 후 재기동한 앱에서 실행한다.
+
 ```sh
-./perf/seed/run-seed.sh smoke
 k6 run perf/k6/00-smoke.js
 ./perf/scripts/collect-metrics.sh smoke
 ```

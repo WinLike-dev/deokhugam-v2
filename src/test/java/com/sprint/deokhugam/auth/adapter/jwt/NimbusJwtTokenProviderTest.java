@@ -19,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -107,6 +108,45 @@ class NimbusJwtTokenProviderTest {
 
     assertThatThrownBy(() -> new NimbusJwtTokenProvider(props))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @DisplayName("issuer가 다른 토큰은 AUTH_INVALID_TOKEN을 던진다")
+  void rejectWrongIssuer() {
+    assertInvalidToken("access", claims("access").issuer("other-issuer").build());
+  }
+
+  @Test
+  @DisplayName("prod에서는 개발용 예시 시크릿으로 기동하지 않는다")
+  void rejectDevelopmentSecretInProduction() {
+    JwtProperties props =
+        new JwtProperties(
+            NimbusJwtTokenProvider.DEV_EXAMPLE_SECRET,
+            "deokhugam",
+            Duration.ofMinutes(15),
+            Duration.ofDays(7),
+            true);
+    MockEnvironment environment = new MockEnvironment();
+    environment.setActiveProfiles("prod");
+
+    assertThatThrownBy(() -> new NimbusJwtTokenProvider(props, environment))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  @DisplayName("dev에서는 개발용 예시 시크릿을 허용한다")
+  void allowsDevelopmentSecretInDev() {
+    JwtProperties props =
+        new JwtProperties(
+            NimbusJwtTokenProvider.DEV_EXAMPLE_SECRET,
+            "deokhugam",
+            Duration.ofMinutes(15),
+            Duration.ofDays(7),
+            false);
+    MockEnvironment environment = new MockEnvironment();
+    environment.setActiveProfiles("dev");
+
+    assertThat(new NimbusJwtTokenProvider(props, environment)).isNotNull();
   }
 
   @ParameterizedTest

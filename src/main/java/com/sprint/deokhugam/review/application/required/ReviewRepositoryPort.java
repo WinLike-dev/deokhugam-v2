@@ -25,6 +25,9 @@ public interface ReviewRepositoryPort {
 
   Optional<Review> getByIdIncludingDeleted(UUID reviewId);
 
+  // 논리 삭제된 리뷰까지 잠근다. 하드 삭제 락 순서를 book → review로 맞출 때 쓴다
+  Optional<Review> getByIdIncludingDeletedForUpdate(UUID reviewId);
+
   void requireActiveById(UUID reviewId);
 
   boolean existsByUserIdAndBookId(UUID userId, UUID bookId);
@@ -36,11 +39,15 @@ public interface ReviewRepositoryPort {
   void decreaseLikeCountsByUserId(UUID userId);
 
   // 논리 삭제된 리뷰도 포함 (도서 물리 삭제용)
-  List<UUID> getIdsByBookId(UUID bookId);
+  List<UUID> lockIdsByBookId(UUID bookId);
 
-  List<UUID> getIdsByUserIdIncludingDeleted(UUID userId);
+  List<UUID> lockIdsByUserId(UUID userId);
 
   void increaseCommentCount(UUID reviewId);
 
   void decreaseCommentCount(UUID reviewId);
+
+  boolean increaseLikeCount(UUID reviewId, Long expectedVersion);
+
+  boolean decreaseLikeCount(UUID reviewId, Long expectedVersion);
 }

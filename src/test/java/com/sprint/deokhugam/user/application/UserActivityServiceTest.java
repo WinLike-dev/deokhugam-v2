@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
+import com.sprint.deokhugam.common.cache.CacheRegion;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.exception.CommonErrorCode;
 import com.sprint.deokhugam.user.UserTestFixtures;
@@ -11,6 +13,7 @@ import com.sprint.deokhugam.user.application.required.PasswordHasher;
 import com.sprint.deokhugam.user.application.required.UserRepositoryPort;
 import com.sprint.deokhugam.user.domain.User;
 import com.sprint.deokhugam.user.domain.ranking.UserActivityEvent;
+import com.sprint.deokhugam.user.domain.ranking.UserRankingStats;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -20,8 +23,9 @@ import org.junit.jupiter.api.Test;
 
 class UserActivityServiceTest {
   private final UserRepositoryPort repository = mock(UserRepositoryPort.class);
+  private final CacheInvalidation cacheInvalidation = mock(CacheInvalidation.class);
   private final UserCommandService service =
-      new UserCommandService(repository, mock(PasswordHasher.class));
+      new UserCommandService(repository, mock(PasswordHasher.class), cacheInvalidation);
   private final UUID actorId = UUID.randomUUID();
   private final UUID authorId = UUID.randomUUID();
   private final LocalDate date = UserTestFixtures.DATE;
@@ -159,6 +163,55 @@ class UserActivityServiceTest {
         .extracting("errorCode")
         .isEqualTo(CommonErrorCode.INVALID_INPUT);
     verifyNoInteractions(repository);
+  }
+
+  @Test
+  void 자정_직후_미마감_유저도_새_날짜_이벤트를_따라잡아_반영한다() {
+    User user = givenUser(actorId);
+    assertThat(user.getRankingStats().lastPublished()).isNull();
+    Instant nextDay = date.plusDays(1).atTime(1, 0).atZone(ZoneId.of("Asia/Seoul")).toInstant();
+
+    service.apply(
+        UserActivityEvent.ofActor("LIKE_ADDED", actorId, UUID.randomUUID(), nextDay, nextDay));
+
+    assertThat(user.getRankingStats().lastPublished()).isEqualTo(date.plusDays(1));
+    assertThat(user.getRankingStats().current().daily().date()).isEqualTo(date.plusDays(1));
+    assertThat(user.getRankingStats().current().daily().metrics().participatedLikeCount())
+        .isEqualTo(1);
+    assertThat(user.getRankingStats().published().daily().date()).isEqualTo(date);
+  }
+
+  @Test
+  void 지난_일_주_월의_좋아요_취소가_공개_버킷과_점수에_반영된다() {
+    User actor = givenUser(actorId);
+    LocalDate lastDay = LocalDate.of(2026, 5, 31);
+    LocalDate closeDate = lastDay.plusDays(1);
+    actor.updateRankingStats(UserRankingStats.empty(lastDay));
+    Instant likedAt = lastDay.atTime(23, 0).atZone(ZoneId.of("Asia/Seoul")).toInstant();
+    UUID reviewId = UUID.randomUUID();
+    service.apply(UserActivityEvent.ofActor("LIKE_ADDED", actorId, reviewId, likedAt, likedAt));
+    service.apply(
+        UserActivityEvent.ofAuthor("LIKE_ADDED", actorId, actorId, reviewId, likedAt, likedAt));
+    service.closeRanking(actorId, closeDate);
+    assertThat(actor.getDailyScore()).isEqualTo(35);
+    assertThat(actor.getWeeklyScore()).isEqualTo(35);
+    assertThat(actor.getMonthlyScore()).isEqualTo(35);
+    assertThat(actor.getAllTimeScore()).isEqualTo(35);
+
+    service.apply(UserActivityEvent.ofActor("LIKE_REMOVED", actorId, reviewId, likedAt, likedAt));
+    service.apply(
+        UserActivityEvent.ofAuthor("LIKE_REMOVED", actorId, actorId, reviewId, likedAt, likedAt));
+
+    assertThat(actor.getRankingStats().published().daily().metrics().participatedLikeCount())
+        .isZero();
+    assertThat(actor.getRankingStats().published().daily().metrics().reviewLikeCount()).isZero();
+    assertThat(actor.getRankingStats().current().allTime().metrics().participatedLikeCount())
+        .isZero();
+    assertThat(actor.getDailyScore()).isZero();
+    assertThat(actor.getWeeklyScore()).isZero();
+    assertThat(actor.getMonthlyScore()).isZero();
+    assertThat(actor.getAllTimeScore()).isZero();
+    verify(cacheInvalidation, times(2)).evictAll(CacheRegion.POWER_USERS);
   }
 
   @Test

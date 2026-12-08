@@ -16,6 +16,9 @@ import java.util.Map;
 import java.util.UUID;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -24,6 +27,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.MappedJwtClaimSetConverter;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
@@ -39,10 +43,18 @@ public class NimbusJwtTokenProvider implements TokenProviderPort {
   private static final String CLAIM_FAMILY = "fid";
   private static final String TYPE_ACCESS = "access";
   private static final String TYPE_REFRESH = "refresh";
+  static final String DEV_EXAMPLE_SECRET =
+      "deokhugam-local-dev-jwt-secret-key-change-me-in-prod-32bytes";
 
   private final JwtProperties properties;
   private final JwtEncoder jwtEncoder;
   private final JwtDecoder jwtDecoder;
+
+  @Autowired
+  public NimbusJwtTokenProvider(JwtProperties properties, Environment environment) {
+    this(properties);
+    rejectDevelopmentSecretOutsideLocal(properties, environment);
+  }
 
   public NimbusJwtTokenProvider(JwtProperties properties) {
     byte[] keyBytes = properties.secret().getBytes(StandardCharsets.UTF_8);
@@ -63,7 +75,20 @@ public class NimbusJwtTokenProvider implements TokenProviderPort {
           }
           return converter.convert(claims);
         });
+    decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(properties.issuer()));
     this.jwtDecoder = decoder;
+  }
+
+  // 개발 예시 키는 prod이거나 dev/test가 아닌 환경에서 기동 자체를 막는다
+  private static void rejectDevelopmentSecretOutsideLocal(
+      JwtProperties properties, Environment environment) {
+    boolean local =
+        environment.acceptsProfiles(Profiles.of("dev"))
+            || environment.acceptsProfiles(Profiles.of("test"));
+    boolean production = environment.acceptsProfiles(Profiles.of("prod"));
+    if ((production || !local) && DEV_EXAMPLE_SECRET.equals(properties.secret())) {
+      throw new IllegalStateException("개발용 JWT 시크릿을 운영 환경에서 사용할 수 없습니다.");
+    }
   }
 
   @Override

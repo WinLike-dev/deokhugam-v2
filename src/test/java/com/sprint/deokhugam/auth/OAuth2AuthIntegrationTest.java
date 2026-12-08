@@ -18,7 +18,9 @@ import com.sprint.deokhugam.user.adapter.persistence.UserJpaRepository;
 import com.sprint.deokhugam.user.application.provided.command.SocialAccountLogin;
 import com.sprint.deokhugam.user.application.provided.command.SocialAccountLogin.Profile;
 import com.sprint.deokhugam.user.domain.Email;
+import com.sprint.deokhugam.user.domain.Password;
 import com.sprint.deokhugam.user.domain.SocialProvider;
+import com.sprint.deokhugam.user.domain.User;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.Cookie;
 import java.io.IOException;
@@ -199,6 +201,27 @@ class OAuth2AuthIntegrationTest {
         .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
 
     assertThat(users.findByEmail(Email.to(email))).isEmpty();
+    assertThat(loginCount("oauth_kakao", "fail")).isEqualTo(before + 1);
+  }
+
+  @Test
+  void refusesAutomaticLinkingToLocalPasswordAccount() throws Exception {
+    String email = newEmail();
+    User local = users.save(User.create("로컬 사용자", Email.to(email), Password.to("encoded")));
+    var start = start(SocialProvider.KAKAO);
+    String providerCode = oauth2Provider.authorizationCode(email, true, start.nonce());
+    double before = loginCount("oauth_kakao", "fail");
+
+    mockMvc
+        .perform(
+            get("/login/oauth2/code/kakao")
+                .cookie(start.cookie())
+                .param("state", start.state())
+                .param("code", providerCode))
+        .andExpect(redirectedUrl(FAILURE + "?error=AUTH_OAUTH2_LOCAL_ACCOUNT_CONFLICT"))
+        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+
+    assertThat(linkCount(local.getId())).isZero();
     assertThat(loginCount("oauth_kakao", "fail")).isEqualTo(before + 1);
   }
 

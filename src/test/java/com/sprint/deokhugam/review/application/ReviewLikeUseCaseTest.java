@@ -79,6 +79,7 @@ class ReviewLikeUseCaseTest {
     when(reviewRepositoryPort.getByIdForUpdateOrThrow(reviewId)).thenReturn(review);
     when(reviewLikeRepositoryPort.getByUserIdAndReviewId(userId, reviewId))
         .thenReturn(Optional.empty());
+    when(reviewRepositoryPort.increaseLikeCount(reviewId, null)).thenReturn(true);
 
     // when
     ReviewLikeResponse response = reviewApplicationService.toggleLike(reviewId, userId);
@@ -87,7 +88,7 @@ class ReviewLikeUseCaseTest {
     assertThat(response.liked()).isTrue();
     assertThat(response.reviewId()).isEqualTo(reviewId);
     assertThat(response.userId()).isEqualTo(userId);
-    assertThat(review.getLikeCount()).isEqualTo(1);
+    verify(reviewRepositoryPort).increaseLikeCount(reviewId, null);
     verify(reviewLikeRepositoryPort).save(any(ReviewLike.class));
     verify(eventPublisher)
         .publish(
@@ -105,12 +106,12 @@ class ReviewLikeUseCaseTest {
     ReviewLike existing = ReviewLike.init(review, user);
     Instant activatedAt = Instant.parse("2026-01-01T12:00:00Z");
     ReflectionTestUtils.setField(existing, "updatedAt", activatedAt);
-    review.increaseLikeCount();
 
     when(userFinder.findByIdOrThrow(userId)).thenReturn(user);
     when(reviewRepositoryPort.getByIdForUpdateOrThrow(reviewId)).thenReturn(review);
     when(reviewLikeRepositoryPort.getByUserIdAndReviewId(userId, reviewId))
         .thenReturn(Optional.of(existing));
+    when(reviewRepositoryPort.decreaseLikeCount(reviewId, null)).thenReturn(true);
 
     // when
     ReviewLikeResponse response = reviewApplicationService.toggleLike(reviewId, userId);
@@ -118,7 +119,7 @@ class ReviewLikeUseCaseTest {
     // then
     assertThat(response.liked()).isFalse();
     assertThat(existing.isLiked()).isFalse();
-    assertThat(review.getLikeCount()).isZero();
+    verify(reviewRepositoryPort).decreaseLikeCount(reviewId, null);
     verify(reviewLikeRepositoryPort, never()).save(any(ReviewLike.class));
     verify(eventPublisher, never())
         .publish(eq(EventTopics.NOTIFICATION), any(), any(), any(), any(), any());
@@ -148,6 +149,7 @@ class ReviewLikeUseCaseTest {
     when(reviewRepositoryPort.getByIdForUpdateOrThrow(reviewId)).thenReturn(review);
     when(reviewLikeRepositoryPort.getByUserIdAndReviewId(userId, reviewId))
         .thenReturn(Optional.of(existing));
+    when(reviewRepositoryPort.increaseLikeCount(reviewId, null)).thenReturn(true);
 
     // when
     ReviewLikeResponse response = reviewApplicationService.toggleLike(reviewId, userId);
@@ -155,7 +157,7 @@ class ReviewLikeUseCaseTest {
     // then
     assertThat(response.liked()).isTrue();
     assertThat(existing.isLiked()).isTrue();
-    assertThat(review.getLikeCount()).isEqualTo(1);
+    verify(reviewRepositoryPort).increaseLikeCount(reviewId, null);
     verify(reviewLikeRepositoryPort, never()).save(any(ReviewLike.class));
     verify(eventPublisher)
         .publish(

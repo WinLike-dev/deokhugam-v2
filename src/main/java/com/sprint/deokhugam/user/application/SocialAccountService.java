@@ -73,6 +73,10 @@ public class SocialAccountService implements SocialAccountLogin {
     if (!profile.emailVerified()) {
       throw new BusinessException(AuthErrorCode.OAUTH2_EMAIL_NOT_VERIFIED);
     }
+    // 공급자가 이메일을 검증했더라도 비밀번호 로컬 계정은 자동으로 넘겨주지 않는다
+    if (existingUser != null && existingUser.hasLocalPassword()) {
+      throw new BusinessException(AuthErrorCode.OAUTH2_LOCAL_ACCOUNT_CONFLICT);
+    }
 
     User user = existingUser;
     if (user == null) {

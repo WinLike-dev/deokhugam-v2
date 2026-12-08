@@ -16,6 +16,7 @@ import com.sprint.deokhugam.book.application.provided.query.BookFinder;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.comment.application.CommentCommandService;
 import com.sprint.deokhugam.comment.application.provided.CommentUseCase;
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.common.cache.CacheTransactions;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
@@ -65,7 +66,8 @@ class ReviewCommandServiceTest {
             reviewRepositoryPort,
             reviewLikeRepositoryPort,
             commentCommandService,
-            mock(DomainEventPublisher.class));
+            mock(DomainEventPublisher.class),
+            mock(CacheInvalidation.class));
 
     BookFinder bookFinder = mock(BookFinder.class);
     UserFinder userFinder = mock(UserFinder.class);
@@ -77,6 +79,7 @@ class ReviewCommandServiceTest {
             reviewRepositoryPort,
             mock(ReviewSearchPort.class),
             new CacheTransactions(),
+            mock(CacheInvalidation.class),
             mock(CommentUseCase.class),
             bookReviewStatsCommand,
             bookFinder,
@@ -182,7 +185,7 @@ class ReviewCommandServiceTest {
   void 도서_물리삭제_리뷰정리_좋아요_댓글_리뷰순서로지운다() {
     // given
     List<UUID> reviewIds = List.of(UUID.randomUUID(), UUID.randomUUID());
-    when(reviewRepositoryPort.getIdsByBookId(bookId)).thenReturn(reviewIds);
+    when(reviewRepositoryPort.lockIdsByBookId(bookId)).thenReturn(reviewIds);
     when(reviewRepositoryPort.deleteAllByIds(reviewIds)).thenReturn(2L);
 
     // when
@@ -200,7 +203,7 @@ class ReviewCommandServiceTest {
   @Test
   void 도서_물리삭제_리뷰가없으면_아무것도지우지않는다() {
     // given
-    when(reviewRepositoryPort.getIdsByBookId(bookId)).thenReturn(List.of());
+    when(reviewRepositoryPort.lockIdsByBookId(bookId)).thenReturn(List.of());
 
     // when
     long deleted = reviewCleanupService.deleteReviewsWithRelatedDataByBook(book);
@@ -216,7 +219,7 @@ class ReviewCommandServiceTest {
   void 탈퇴_사용자의_리뷰는_관련_데이터부터_삭제한다() {
     // given
     List<UUID> reviewIds = List.of(UUID.randomUUID());
-    when(reviewRepositoryPort.getIdsByUserIdIncludingDeleted(userId)).thenReturn(reviewIds);
+    when(reviewRepositoryPort.lockIdsByUserId(userId)).thenReturn(reviewIds);
     when(reviewRepositoryPort.deleteAllByIds(reviewIds)).thenReturn(1L);
 
     // when
@@ -233,7 +236,7 @@ class ReviewCommandServiceTest {
   @Test
   void 탈퇴_사용자의_리뷰가_없으면_관련_데이터를_삭제하지_않는다() {
     // given
-    when(reviewRepositoryPort.getIdsByUserIdIncludingDeleted(userId)).thenReturn(List.of());
+    when(reviewRepositoryPort.lockIdsByUserId(userId)).thenReturn(List.of());
 
     // when
     long deleted = reviewCleanupService.deleteReviewsWithRelatedDataByUserId(userId);
@@ -249,7 +252,7 @@ class ReviewCommandServiceTest {
     // given
     List<UUID> reviewIds = List.of(UUID.randomUUID());
     RuntimeException failure = new IllegalStateException("댓글 정리 실패");
-    when(reviewRepositoryPort.getIdsByUserIdIncludingDeleted(userId)).thenReturn(reviewIds);
+    when(reviewRepositoryPort.lockIdsByUserId(userId)).thenReturn(reviewIds);
     doThrow(failure).when(commentCommandService).deleteAllByReviewIds(reviewIds);
 
     // when

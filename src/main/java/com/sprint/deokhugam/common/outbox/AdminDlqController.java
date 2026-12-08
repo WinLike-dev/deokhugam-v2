@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminDlqController {
 
   private final DeadLetterAdminService service;
+  private final OutboxAdminService outboxAdminService;
 
   @GetMapping
   public ResponseEntity<List<DeadLetterEvent>> list(
@@ -36,5 +37,15 @@ public class AdminDlqController {
   @PostMapping("/{id}/replay")
   public ResponseEntity<DeadLetterEvent> replay(@PathVariable UUID id) {
     return ResponseEntity.ok(service.replay(id));
+  }
+
+  @PostMapping("/outbox/replay")
+  public ResponseEntity<Integer> replayFailedOutbox() {
+    return ResponseEntity.ok(outboxAdminService.replayFailed());
+  }
+
+  @PostMapping("/outbox/{id}/replay")
+  public ResponseEntity<Integer> replayFailedOutbox(@PathVariable UUID id) {
+    return ResponseEntity.ok(outboxAdminService.replayFailed(id));
   }
 }

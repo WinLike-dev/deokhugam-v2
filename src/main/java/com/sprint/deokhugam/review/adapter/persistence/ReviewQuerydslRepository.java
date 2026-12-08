@@ -3,10 +3,12 @@ package com.sprint.deokhugam.review.adapter.persistence;
 import static com.sprint.deokhugam.book.domain.QBook.book;
 import static com.sprint.deokhugam.review.domain.QReview.review;
 
+import com.querydsl.core.types.Expression;
 import com.querydsl.core.types.Order;
 import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.Projections;
 import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.CaseBuilder;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import com.sprint.deokhugam.common.exception.BusinessException;
@@ -65,16 +67,8 @@ public class ReviewQuerydslRepository {
     return count == null ? 0L : count;
   }
 
-  public List<UUID> getIdsByBookId(UUID bookId) {
-    return queryFactory.select(review.id).from(review).where(review.book.id.eq(bookId)).fetch();
-  }
-
   public long deleteAllByIds(List<UUID> reviewIds) {
     return queryFactory.delete(review).where(review.id.in(reviewIds)).execute();
-  }
-
-  public List<UUID> getIdsByUserIdIncludingDeleted(UUID userId) {
-    return queryFactory.select(review.id).from(review).where(review.user.id.eq(userId)).fetch();
   }
 
   public List<BookReviewStatsResponse> aggregateByBook(ReviewAggregationRange range) {
@@ -90,6 +84,34 @@ public class ReviewQuerydslRepository {
         .where(review.deletedAt.isNull(), book.deletedAt.isNull(), createdInRange(range))
         .groupBy(book)
         .fetch();
+  }
+
+  public boolean increaseLikeCount(UUID reviewId, Long expectedVersion) {
+    return changeLikeCount(reviewId, expectedVersion, review.likeCount.add(1));
+  }
+
+  public boolean decreaseLikeCount(UUID reviewId, Long expectedVersion) {
+    return changeLikeCount(
+        reviewId,
+        expectedVersion,
+        new CaseBuilder()
+            .when(review.likeCount.gt(0))
+            .then(review.likeCount.subtract(1))
+            .otherwise(0));
+  }
+
+  private boolean changeLikeCount(UUID reviewId, Long expectedVersion, Expression<Integer> count) {
+    return queryFactory
+            .update(review)
+            .set(review.likeCount, count)
+            .set(review.version, review.version.add(1))
+            .set(review.updatedAt, Instant.now())
+            .where(
+                review.id.eq(reviewId),
+                review.deletedAt.isNull(),
+                expectedVersion == null ? null : review.version.eq(expectedVersion))
+            .execute()
+        == 1;
   }
 
   public void increaseCommentCount(UUID reviewId) {

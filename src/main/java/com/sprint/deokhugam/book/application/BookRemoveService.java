@@ -36,6 +36,7 @@ public class BookRemoveService implements BookRemover {
     // deletedAt만 찍는다. 변경 감지로 UPDATE 되고, 리뷰와 파일은 그대로 둔다
     book.softDelete();
     cacheInvalidation.evict(CacheRegion.BOOK_DETAIL, bookId.toString());
+    cacheInvalidation.evictAll(CacheRegion.POPULAR_BOOKS);
     publishBook(BookEvent.softDeleted(bookId));
   }
 
@@ -43,7 +44,7 @@ public class BookRemoveService implements BookRemover {
   public void hardDelete(UUID bookId) {
     Book book =
         bookRepositoryPort
-            .findById(bookId)
+            .findByIdForUpdate(bookId)
             .orElseThrow(() -> new BusinessException(BookErrorCode.NOT_FOUND, "bookId=" + bookId));
 
     // 리뷰 아래 데이터(좋아요, 댓글)는 리뷰 쪽이 책임진다. 리뷰가 없어도 그대로 부른다
@@ -54,6 +55,7 @@ public class BookRemoveService implements BookRemover {
         book.getThumbnailUrl() == null ? null : ThumbnailKeys.keyOf(book.getThumbnailUrl());
     bookRepositoryPort.delete(book);
     cacheInvalidation.evict(CacheRegion.BOOK_DETAIL, bookId.toString());
+    cacheInvalidation.evictAll(CacheRegion.POPULAR_BOOKS);
     publishBook(BookEvent.hardDeleted(bookId));
     // 파일은 커밋 뒤 StorageCleanup이 지운다. 키가 null이면 건너뛴다
     if (thumbnailKey != null) {

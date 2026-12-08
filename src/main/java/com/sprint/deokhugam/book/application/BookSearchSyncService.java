@@ -73,8 +73,8 @@ public class BookSearchSyncService {
 
   private void delete(UUID bookId) throws IOException {
     String alias = indexManager.booksAlias();
-    // 스테이징 먼저 지운다. refresh가 꺼져 있어 wait_for는 쓰지 않는다
-    delete(indexManager.stagingAlias(alias), bookId, Refresh.False);
+    // 재색인 중이면 툼스톤을 남겨 Reader가 읽은 행이 Bulk create로 되살아나지 않게 한다
+    indexManager.indexDeleteTombstone(alias, bookId.toString());
     delete(alias, bookId, Refresh.WaitFor);
   }
 

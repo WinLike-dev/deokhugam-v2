@@ -13,6 +13,7 @@ import com.sprint.deokhugam.book.application.provided.command.BookReviewStatsCom
 import com.sprint.deokhugam.book.application.provided.query.BookFinder;
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.comment.application.provided.CommentUseCase;
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.lock.LockTemplate;
 import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
@@ -43,6 +44,7 @@ class ReviewApplicationServiceHardDeleteTest {
   @Mock BookReviewStatsCommand bookReviewStatsCommand;
   @Mock BookFinder bookFinder;
   @Mock DomainEventPublisher eventPublisher;
+  @Mock CacheInvalidation cacheInvalidation;
   @Spy LockTemplate lockTemplate = LockTestSupport.pessimistic();
   @InjectMocks ReviewApplicationService service;
 
@@ -69,7 +71,8 @@ class ReviewApplicationServiceHardDeleteTest {
     // given
     when(userFinder.findByIdOrThrow(userId)).thenReturn(user);
     when(user.getId()).thenReturn(userId);
-    when(reviewRepositoryPort.getByIdIncludingDeleted(reviewId)).thenReturn(Optional.of(review));
+    when(reviewRepositoryPort.getByIdIncludingDeletedForUpdate(reviewId))
+        .thenReturn(Optional.of(review));
 
     // when
     service.hardDeleteReview(reviewId, userId);
@@ -84,7 +87,8 @@ class ReviewApplicationServiceHardDeleteTest {
     // given
     when(userFinder.findByIdOrThrow(userId)).thenReturn(user);
     when(user.getId()).thenReturn(userId);
-    when(reviewRepositoryPort.getByIdIncludingDeleted(reviewId)).thenReturn(Optional.of(review));
+    when(reviewRepositoryPort.getByIdIncludingDeletedForUpdate(reviewId))
+        .thenReturn(Optional.of(review));
     review.softDelete();
 
     // when
@@ -114,7 +118,8 @@ class ReviewApplicationServiceHardDeleteTest {
   void 작성자가_아니면_리뷰와_관련_데이터를_삭제하지_않는다() {
     // given
     when(user.getId()).thenReturn(userId);
-    when(reviewRepositoryPort.getByIdIncludingDeleted(reviewId)).thenReturn(Optional.of(review));
+    when(reviewRepositoryPort.getByIdIncludingDeletedForUpdate(reviewId))
+        .thenReturn(Optional.of(review));
     UUID otherUserId = UUID.randomUUID();
     User requester = mock(User.class);
     when(userFinder.findByIdOrThrow(otherUserId)).thenReturn(requester);
@@ -137,7 +142,8 @@ class ReviewApplicationServiceHardDeleteTest {
     UUID adminId = UUID.randomUUID();
     when(userFinder.findByIdOrThrow(adminId)).thenReturn(admin);
     when(admin.getRole()).thenReturn(Role.ADMIN);
-    when(reviewRepositoryPort.getByIdIncludingDeleted(reviewId)).thenReturn(Optional.of(review));
+    when(reviewRepositoryPort.getByIdIncludingDeletedForUpdate(reviewId))
+        .thenReturn(Optional.of(review));
 
     service.hardDeleteReview(reviewId, adminId);
 

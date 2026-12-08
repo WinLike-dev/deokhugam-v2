@@ -139,8 +139,7 @@ app:
     purge-chunk-size: 50
     retry-limit: 3
     skip-limit: 10
-    # 스케줄 락: 잡보다 길게 잡고, 실행이 빨리 끝나도 최소 유지 시간 동안은 다른 인스턴스가 같은 회차를 돌지 않는다
-    schedule-lock-lease: 10m
+    # 실행 중에는 Watchdog이 갱신하고, 성공 후에는 같은 회차의 중복 실행을 잠시 막는다
     schedule-lock-at-least: 30s
   oauth2:
     enabled: ${OAUTH2_ENABLED:false}

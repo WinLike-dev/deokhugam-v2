@@ -24,7 +24,10 @@ public class PopularBookQuerydslRepository {
         .selectFrom(popularBook)
         .join(popularBook.book)
         .fetchJoin()
-        .where(latestRanking(condition.period()), cursorCondition(condition))
+        .where(
+            latestRanking(condition.period()),
+            popularBook.book.deletedAt.isNull(),
+            cursorCondition(condition))
         .orderBy(condition.isDescending() ? popularBook.rank.desc() : popularBook.rank.asc())
         .limit(condition.limit() + 1L)
         .fetch();
@@ -35,7 +38,7 @@ public class PopularBookQuerydslRepository {
         queryFactory
             .select(popularBook.count())
             .from(popularBook)
-            .where(latestRanking(condition.period()))
+            .where(latestRanking(condition.period()), popularBook.book.deletedAt.isNull())
             .fetchOne();
     return count == null ? 0L : count;
   }

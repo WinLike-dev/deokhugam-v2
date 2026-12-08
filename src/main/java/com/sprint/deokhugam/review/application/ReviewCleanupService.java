@@ -2,6 +2,8 @@ package com.sprint.deokhugam.review.application;
 
 import com.sprint.deokhugam.book.domain.Book;
 import com.sprint.deokhugam.comment.application.provided.command.CommentCommand;
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
+import com.sprint.deokhugam.common.cache.CacheRegion;
 import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
 import com.sprint.deokhugam.common.outbox.EventTopics;
 import com.sprint.deokhugam.review.application.required.ReviewLikeRepositoryPort;
@@ -22,11 +24,12 @@ public class ReviewCleanupService implements ReviewCleanupUseCase {
   private final ReviewLikeRepositoryPort reviewLikeRepositoryPort;
   private final CommentCommand commentCommand;
   private final DomainEventPublisher eventPublisher;
+  private final CacheInvalidation cacheInvalidation;
 
   @Override
   @Transactional
   public long deleteReviewsWithRelatedDataByBook(Book book) {
-    List<UUID> reviewIds = reviewRepositoryPort.getIdsByBookId(book.getId());
+    List<UUID> reviewIds = reviewRepositoryPort.lockIdsByBookId(book.getId());
     if (reviewIds.isEmpty()) return 0L;
 
     // FK 자식부터 지운다: 좋아요, 댓글, 그다음 리뷰
@@ -52,7 +55,7 @@ public class ReviewCleanupService implements ReviewCleanupUseCase {
     List<UUID> reviewIds = List.of();
 
     try {
-      reviewIds = reviewRepositoryPort.getIdsByUserIdIncludingDeleted(userId);
+      reviewIds = reviewRepositoryPort.lockIdsByUserId(userId);
       if (reviewIds.isEmpty()) return 0L;
 
       stage = "댓글 삭제";
@@ -77,6 +80,7 @@ public class ReviewCleanupService implements ReviewCleanupUseCase {
   private long deleteAndPublish(List<UUID> reviewIds) {
     long deleted = reviewRepositoryPort.deleteAllByIds(reviewIds);
     if (deleted > 0) {
+      cacheInvalidation.evictAll(CacheRegion.POPULAR_REVIEWS);
       for (UUID reviewId : reviewIds) {
         String id = reviewId.toString();
         ReviewEvent event = ReviewEvent.hardDeleted(reviewId);

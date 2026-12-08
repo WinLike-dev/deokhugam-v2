@@ -49,6 +49,7 @@ public class BookWriterApplicationService implements BookWriterUseCase {
     try {
       BookDto updated = bookUpdater.update(bookId, request, thumbnailUrl);
       cacheInvalidation.evict(CacheRegion.BOOK_DETAIL, bookId.toString());
+      cacheInvalidation.evictAll(CacheRegion.POPULAR_BOOKS);
       return updated;
     } catch (RuntimeException e) {
       deleteUploaded(thumbnailUrl);

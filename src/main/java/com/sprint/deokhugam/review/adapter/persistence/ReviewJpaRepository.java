@@ -4,6 +4,7 @@ import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.review.domain.Review;
 import com.sprint.deokhugam.review.domain.exception.ReviewErrorCode;
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -31,6 +32,10 @@ public interface ReviewJpaRepository extends JpaRepository<Review, UUID> {
   @Query("select r from Review r where r.id = :reviewId and r.deletedAt is null")
   Optional<Review> findByIdForUpdate(@Param("reviewId") UUID reviewId);
 
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select r from Review r where r.id = :reviewId")
+  Optional<Review> findByIdIncludingDeletedForUpdate(@Param("reviewId") UUID reviewId);
+
   @Query(
       """
     select case when count(r) > 0 then true else false end
@@ -44,6 +49,16 @@ public interface ReviewJpaRepository extends JpaRepository<Review, UUID> {
   // 논리 삭제된 리뷰도 찾는다. 락을 걸기 전에 도서 ID만 필요할 때
   @Query("select r.book.id from Review r where r.id = :reviewId")
   Optional<UUID> findBookIdById(@Param("reviewId") UUID reviewId);
+
+  @Query(
+      value = "select id from reviews where book_id = :bookId order by id for update",
+      nativeQuery = true)
+  List<UUID> lockIdsByBookId(@Param("bookId") UUID bookId);
+
+  @Query(
+      value = "select id from reviews where user_id = :userId order by id for update",
+      nativeQuery = true)
+  List<UUID> lockIdsByUserId(@Param("userId") UUID userId);
 
   /*
    연관 서브쿼리 - from / 스칼라쿼리로 count 값 계산 / 벌크 업데이트

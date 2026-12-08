@@ -19,6 +19,10 @@ public final class LockContext {
     return strategy == LockStrategy.PESSIMISTIC;
   }
 
+  public boolean optimisticRetry() {
+    return strategy == LockStrategy.OPTIMISTIC_RETRY;
+  }
+
   // 비관적 락 전략일 때만 행 락을 건다. 다른 전략은 이미 락이나 버전으로 보호된다
   public void lockRow(Supplier<?> lockingRead) {
     if (rowLock()) {

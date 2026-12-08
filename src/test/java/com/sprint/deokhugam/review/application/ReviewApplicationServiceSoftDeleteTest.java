@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.sprint.deokhugam.book.application.provided.command.BookReviewStatsCommand;
 import com.sprint.deokhugam.book.application.provided.query.BookFinder;
 import com.sprint.deokhugam.book.domain.Book;
+import com.sprint.deokhugam.common.cache.CacheInvalidation;
 import com.sprint.deokhugam.common.exception.BusinessException;
 import com.sprint.deokhugam.common.lock.LockTemplate;
 import com.sprint.deokhugam.common.outbox.DomainEventPublisher;
@@ -37,6 +38,7 @@ public class ReviewApplicationServiceSoftDeleteTest {
   @Mock BookReviewStatsCommand bookReviewStatsCommand;
   @Mock BookFinder bookFinder;
   @Mock DomainEventPublisher eventPublisher;
+  @Mock CacheInvalidation cacheInvalidation;
   @Spy LockTemplate lockTemplate = LockTestSupport.pessimistic();
   @InjectMocks ReviewApplicationService service;
 

@@ -79,6 +79,8 @@ public class ReviewSearchReindexBatchConfig {
     return new StepBuilder("reviewReindexPrepareStep", repository)
         .tasklet(
             (contribution, chunkContext) -> {
+              // 이전 프로세스가 남긴 고아 스테이징 인덱스를 먼저 정리한다
+              indexManager.cleanupAbandonedStaging(indexManager.reviewsAlias());
               String targetIndex = indexName(indexManager.reviewsAlias());
               indexManager.createReviewsIndexForReindex(targetIndex);
               ExecutionContext jobContext =
